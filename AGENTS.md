@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Instructions for AI coding agents (Claude Code, Codex, Cursor, etc.) contributing to **Kerno**.
+Instructions for AI coding agents (Claude Code, Codex, Grok Build, etc.) contributing to **Kerno**.
 
 ## 1. Repository Reality Check
 
