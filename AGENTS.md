@@ -59,3 +59,28 @@ When building Phase 1 prototypes:
       }
     ]
   }
+  ```
+- **Always include tests:** Every parser/checker feature needs at least one **passing** `.krn` fixture and one **failing** fixture asserting the exact diagnostic code and minimal diff suggestion.
+
+## 5. Side-by-Side Examples & Benchmarks (`examples/`)
+
+When adding comparison examples (`Next.js + Prisma` vs. `Kerno`):
+
+- Model realistic webapp features (CRUD, auth mutation, analytics query)—not toy `hello world`.
+- Keep both sides functionally equivalent (same validation, error handling, and database types).
+- Report concrete metrics in the example `README.md`:
+  - Total file count;
+  - Total line count and approximate token count;
+  - Number of files required to modify a single field end-to-end.
+
+## 6. Do Not
+
+- Do **not** silently invent syntax that contradicts `RFC-0001.md` without noting the deviation.
+- Do **not** add large framework boilerplate, unnecessary abstractions, or speculative Phase 2/3 code inside a Phase 1 PR.
+- Do **not** modify `README.md` or `RFC-0001.md` status claims to imply the language is usable in production.
+
+## 7. Quick Pre-PR Checklist
+
+- [ ] Change maps clearly to a pillar, open question, or Phase 1 scope item.
+- [ ] All claims match actual executed tests/commands (no fake benchmarks).
+- [ ] PR description states: **what changed**, **why it helps agents**, and **what is left out**.
