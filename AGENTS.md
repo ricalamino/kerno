@@ -38,7 +38,7 @@ When building Phase 1 prototypes:
 - **Scope tightly:** Focus only on a **minimal, runnable vertical slice** from a single `.krn` file:
   - Lexer/Parser → AST;
   - Boundary type checker;
-  - Lightweight effect checker (`! [db, net, fs, clock]`);
+  - Lightweight effect checker (`! [db, net, fs, clock]`—or finer `db.read`/`db.write` if Open Question 4 is adopted);
   - Unified diagnostic output (`kerno check --json`).
 - **Keep prototypes isolated:** Place experimental code under `prototypes/<short-name>/` with its own small `README.md` explaining how to run tests and what is *not* implemented yet.
 - **Target pragmatic tooling:** Prefer languages/runtimes that compile fast and run easily in CI (e.g., TypeScript/Node, Go, or Rust) without adding heavy dependencies.
@@ -52,14 +52,19 @@ When building Phase 1 prototypes:
         "line": 12,
         "col": 4,
         "code": "E_EFFECT_MISSING",
-        "expected": "! [db]",
+        "expected": "! [db.read]",
         "received": "pure",
-        "cause": "Query calls db.select inside a pure function.",
-        "fix": "fn list_users() -> Result<List<User>, DbError> ! [db]"
+        "cause": "availableSeats() writes Holds via db.update while called from a read-only view.",
+        "target": "Holds",
+        "call_chain": ["seat_map_view", "availableSeats", "db.update"],
+        "fix": "Move expire_stale_holds() out of availableSeats(); keep seat_map_view as ! [db.read]."
       }
     ]
   }
   ```
+  - **Target-aware acceptance test (proposed, issue #1):** Given only the `--json` diagnostic (source file hidden), a fresh agent should identify which table/entity a DB write may touch (`target` / equivalent field required for DB effect errors).
+  - **Transitive helpers (open trade-off):** Propagate targets in effect signatures vs. attach the offending query site / `call_chain` in the diagnostic—pick one approach and document it in the prototype README.
+  - **Non-escalating `fix` suggestions:** For effect mismatches, trace the call chain to the offending write. Do **not** default to suggesting permission escalation (e.g., adding `db.write` to a read-only view) when relocating or removing the hidden write is the safer fix.
 - **Always include tests:** Every parser/checker feature needs at least one **passing** `.krn` fixture and one **failing** fixture asserting the exact diagnostic code and minimal diff suggestion.
 
 ## 5. Side-by-Side Examples & Benchmarks (`examples/`)
@@ -68,10 +73,12 @@ When adding comparison examples (`Next.js + Prisma` vs. `Kerno`):
 
 - Model realistic webapp features (CRUD, auth mutation, analytics query)—not toy `hello world`.
 - Keep both sides functionally equivalent (same validation, error handling, and database types).
+- **Include explicit failure paths** in routing, authentication, and data fetching so comparisons verify that failure modes stay visible (Phase 0 criterion; issue #4).
 - Report concrete metrics in the example `README.md`:
   - Total file count;
   - Total line count and approximate token count;
   - Number of files required to modify a single field end-to-end.
+- **Phase 3 agent benchmarks (planned):** Measure behavioral / concurrency correctness—not only compile `pass@1`, tokens, and turns. Example scenario (issue #4): a seat-booking race where the fix must preserve the first booking and return a clean conflict to the second caller, rather than dropping the hard branch to satisfy the compiler. Do not invent or publish benchmark numbers until they are actually run.
 
 ## 6. Do Not
 
