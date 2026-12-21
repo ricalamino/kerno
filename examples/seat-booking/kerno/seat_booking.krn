@@ -1,0 +1,121 @@
+# DRAFT: proposed syntax. No compiler accepts this file, including the Phase 1 checker.
+
+table Users:
+  id: Id
+  email: Text unique
+
+table Sessions:
+  token: Text key
+  user_id: Users.id
+  expires_at: Time
+
+table Shows:
+  id: Id
+  title: Text
+  starts_at: Time
+
+table Seats:
+  id: Id
+  show_id: Shows.id
+  label: Text
+  unique(show_id, label)
+
+table Bookings:
+  id: Id
+  seat_id: Seats.id unique
+  user_id: Users.id
+
+enum BookingError:
+  SignInRequired
+  SeatNotFound
+  ShowStarted
+  SeatTaken
+  Unavailable
+
+fn current_user() -> Result<Option<Users.id>, DbError> ! [request, db.read, clock]:
+  let token = request.cookie("session") else return Ok(None)
+  let found = db.find(Sessions, token: token) else return Err(DbError)
+  let session = found else return Ok(None)
+  if session.expires_at <= clock.now():
+    return Ok(None)
+  return Ok(Some(session.user_id))
+
+fn book_seat(seat_id: Seats.id) -> Result<Text, BookingError> ! [request, db.read, db.write, clock]:
+  let user = current_user() else return Err(Unavailable)
+  let user_id = user else return Err(SignInRequired)
+  let found_seat = db.find(Seats, id: seat_id) else return Err(Unavailable)
+  let seat = found_seat else return Err(SeatNotFound)
+  let found_show = db.find(Shows, id: seat.show_id) else return Err(Unavailable)
+  let show = found_show else return Err(SeatNotFound)
+  if show.starts_at <= clock.now():
+    return Err(ShowStarted)
+  # Bookings.seat_id is unique, so the compiler requires the Conflict case.
+  match db.insert(Bookings, seat_id: seat.id, user_id: user_id):
+    Ok(_): return Ok(seat.label)
+    Err(Conflict): return Err(SeatTaken)
+    Err(Failed(_)): return Err(Unavailable)
+
+page "/shows/{id}" show_page(id: Text) ! [request, db.read, clock]:
+  let show_id = Shows.id.parse(id) else return show_not_found()
+  let user = current_user() else return show_unavailable()
+  let found = db.find(Shows, id: show_id) else return show_unavailable()
+  let show = found else return show_not_found()
+  let seats = db.query(
+    from Seats
+    left join Bookings on Bookings.seat_id == Seats.id
+    where Seats.show_id == show.id
+    order by Seats.label
+    select id: Seats.id, label: Seats.label, booked_by: Bookings.user_id
+  ) else return show_unavailable()
+  main:
+    h1: show.title
+    seat_map(seats, user)
+
+view show_not_found() status 404:
+  h1: "Show not found"
+
+view show_unavailable() status 500:
+  main:
+    h1: "This show is unavailable"
+    button(on_click: reload()): "Try again"
+
+view seat_map(seats: List<{id: Seats.id, label: Text, booked_by: Option<Users.id>}>, user: Option<Users.id>):
+  state message = ""
+  p(role: "status"): message
+  div(grid: 4, gap: 8):
+    for seat in seats:
+      let status = seat_status(seat.booked_by, user)
+      button(
+        background: seat_color(status),
+        disabled: book_seat.pending or status != "free",
+        on_click: click_seat(seat.id)
+      ): "{seat.label} ({status})"
+
+  on click_seat(seat_id: Seats.id):
+    match book_seat(seat_id):
+      Ok(label):
+        set message = "Seat {label} is yours."
+        reload()
+      Err(error):
+        set message = error_message(error)
+        if error == SeatTaken:
+          reload()
+
+fn seat_status(booked_by: Option<Users.id>, user: Option<Users.id>) -> Text:
+  if booked_by == None:
+    return "free"
+  return if booked_by == user: "yours" else: "taken"
+
+fn seat_color(status: Text) -> Text:
+  match status:
+    "free": return "#d7f5dd"
+    "yours": return "#d6e6ff"
+    _: return "#e5e5e5"
+
+fn error_message(error: BookingError) -> Text:
+  match error:
+    SignInRequired: return "Sign in to book a seat."
+    SeatNotFound: return "This seat does not exist."
+    ShowStarted: return "This show has already started."
+    SeatTaken: return "Seat taken. Pick another one."
+    Unavailable: return "Booking is unavailable. Try again."

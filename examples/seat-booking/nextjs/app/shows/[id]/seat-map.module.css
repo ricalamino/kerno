@@ -1,0 +1,17 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.free {
+  background: #d7f5dd;
+}
+
+.taken {
+  background: #e5e5e5;
+}
+
+.yours {
+  background: #d6e6ff;
+}
