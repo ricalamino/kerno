@@ -54,7 +54,7 @@ Modern AI coding agents are forced to write web applications in stacks designed 
 
 ## Contributing (Humans & LLMs Welcome)
 
-Nothing is set in stone. Whether you are a human engineer or running an AI coding agent, contributions are welcome:
+Nothing is set in stone. Whether you are a human engineer or running an AI coding agent, contributions are welcome—see [`CONTRIBUTING.md`](./CONTRIBUTING.md) (and [`AGENTS.md`](./AGENTS.md) for agent workflows). Licensed under [MIT](./LICENSE).
 
 - **Challenge the RFC:** Open an Issue pointing out edge cases where compiler-derived client/server splitting, native SQL, or locality breaks down.
 - **Propose side-by-side examples:** Draft realistic webapp features (CRUD, auth, dashboards) in Next.js + Prisma vs. Kerno to stress-test syntax and token density.
