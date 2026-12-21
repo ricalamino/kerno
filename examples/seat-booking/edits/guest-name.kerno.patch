@@ -1,0 +1,72 @@
+diff --git a/kerno/seat_booking.krn b/kerno/seat_booking.krn
+index 804b042..d9295a7 100644
+--- a/kerno/seat_booking.krn
++++ b/kerno/seat_booking.krn
+@@ -24,11 +24,13 @@ table Bookings:
+   id: Id
+   seat_id: Seats.id unique
+   user_id: Users.id
++  guest_name: Text default ""
+ 
+ enum BookingError:
+   SignInRequired
+   SeatNotFound
+   ShowStarted
++  InvalidName
+   SeatTaken
+   Unavailable
+ 
+@@ -40,7 +42,7 @@ fn current_user() -> Result<Option<Users.id>, DbError> ! [request, db.read, cloc
+     return Ok(None)
+   return Ok(Some(session.user_id))
+ 
+-fn book_seat(seat_id: Seats.id) -> Result<Text, BookingError> ! [request, db.read, db.write, clock]:
++fn book_seat(seat_id: Seats.id, guest_name: Text) -> Result<{label: Text, guest_name: Text}, BookingError> ! [request, db.read, db.write, clock]:
+   let user = current_user() else return Err(Unavailable)
+   let user_id = user else return Err(SignInRequired)
+   let found_seat = db.find(Seats, id: seat_id) else return Err(Unavailable)
+@@ -49,9 +51,12 @@ fn book_seat(seat_id: Seats.id) -> Result<Text, BookingError> ! [request, db.rea
+   let show = found_show else return Err(SeatNotFound)
+   if show.starts_at <= clock.now():
+     return Err(ShowStarted)
++  let name = guest_name.trim()
++  if name.length < 1 or name.length > 80:
++    return Err(InvalidName)
+   # Bookings.seat_id is unique, so the compiler requires the Conflict case.
+-  match db.insert(Bookings, seat_id: seat.id, user_id: user_id):
+-    Ok(_): return Ok(seat.label)
++  match db.insert(Bookings, seat_id: seat.id, user_id: user_id, guest_name: name):
++    Ok(_): return Ok({label: seat.label, guest_name: name})
+     Err(Conflict): return Err(SeatTaken)
+     Err(Failed(_)): return Err(Unavailable)
+ 
+@@ -81,7 +86,9 @@ view show_unavailable() status 500:
+ 
+ view seat_map(seats: List<{id: Seats.id, label: Text, booked_by: Option<Users.id>}>, user: Option<Users.id>):
+   state message = ""
++  state guest_name = ""
+   p(role: "status"): message
++  input(value: guest_name, on_input: set guest_name, label: "Guest name")
+   div(grid: 4, gap: 8):
+     for seat in seats:
+       let status = seat_status(seat.booked_by, user)
+@@ -92,9 +99,9 @@ view seat_map(seats: List<{id: Seats.id, label: Text, booked_by: Option<Users.id
+       ): "{seat.label} ({status})"
+ 
+   on click_seat(seat_id: Seats.id):
+-    match book_seat(seat_id):
+-      Ok(label):
+-        set message = "Seat {label} is yours."
++    match book_seat(seat_id, guest_name):
++      Ok(booking):
++        set message = "Seat {booking.label} is yours, {booking.guest_name}."
+         reload()
+       Err(error):
+         set message = error_message(error)
+@@ -117,5 +124,6 @@ fn error_message(error: BookingError) -> Text:
+     SignInRequired: return "Sign in to book a seat."
+     SeatNotFound: return "This seat does not exist."
+     ShowStarted: return "This show has already started."
++    InvalidName: return "Enter a guest name of up to 80 characters."
+     SeatTaken: return "Seat taken. Pick another one."
+     Unavailable: return "Booking is unavailable. Try again."

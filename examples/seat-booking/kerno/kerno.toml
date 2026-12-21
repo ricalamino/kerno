@@ -1,0 +1,4 @@
+# DRAFT: proposed manifest. Nothing reads this file yet.
+name = "seat-booking"
+entry = "seat_booking.krn"
+database = { env = "DATABASE_URL" }

@@ -1,0 +1,7 @@
+{
+  "name": "seat-booking-comparison",
+  "private": true,
+  "type": "module",
+  "scripts": { "measure": "node measure.mjs" },
+  "devDependencies": { "gpt-tokenizer": "4.1.2" }
+}

@@ -1,0 +1,119 @@
+diff --git a/nextjs/app/shows/[id]/actions.ts b/nextjs/app/shows/[id]/actions.ts
+index 8eaf0a1..44f0f36 100644
+--- a/nextjs/app/shows/[id]/actions.ts
++++ b/nextjs/app/shows/[id]/actions.ts
+@@ -6,10 +6,11 @@ import { Prisma } from "@/generated/prisma/client";
+ import { currentUser } from "@/lib/auth";
+ import { db } from "@/lib/db";
+ 
+-export type BookingError = "sign_in_required" | "seat_not_found" | "show_started" | "seat_taken" | "unavailable";
+-export type BookingResult = { ok: true; label: string } | { ok: false; error: BookingError };
++export type BookingError = "sign_in_required" | "seat_not_found" | "show_started" | "invalid_name" | "seat_taken" | "unavailable";
++export type BookingResult = { ok: true; label: string; guestName: string } | { ok: false; error: BookingError };
+ 
+ const BookingInput = z.object({ seatId: z.coerce.number().int().positive().max(2147483647) });
++const GuestName = z.string().trim().min(1).max(80);
+ 
+ export async function bookSeat(_previous: BookingResult | null, form: FormData): Promise<BookingResult> {
+   const input = BookingInput.safeParse({ seatId: form.get("seatId") });
+@@ -23,10 +24,13 @@ export async function bookSeat(_previous: BookingResult | null, form: FormData):
+     if (!seat) return { ok: false, error: "seat_not_found" };
+     if (seat.show.startsAt <= new Date()) return { ok: false, error: "show_started" };
+ 
++    const guestName = GuestName.safeParse(form.get("guestName"));
++    if (!guestName.success) return { ok: false, error: "invalid_name" };
++
+     // The unique constraint decides the race. Checking for a booking first would not.
+-    await db.booking.create({ data: { seatId: seat.id, userId: user.id } });
++    await db.booking.create({ data: { seatId: seat.id, userId: user.id, guestName: guestName.data } });
+     revalidatePath(`/shows/${seat.showId}`);
+-    return { ok: true, label: seat.label };
++    return { ok: true, label: seat.label, guestName: guestName.data };
+   } catch (error) {
+     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+       revalidatePath("/shows/[id]", "page");
+diff --git a/nextjs/app/shows/[id]/seat-map.tsx b/nextjs/app/shows/[id]/seat-map.tsx
+index b0fc983..a93fe28 100644
+--- a/nextjs/app/shows/[id]/seat-map.tsx
++++ b/nextjs/app/shows/[id]/seat-map.tsx
+@@ -14,6 +14,7 @@ const MESSAGES: Record<BookingError, string> = {
+   sign_in_required: "Sign in to book a seat.",
+   seat_not_found: "This seat does not exist.",
+   show_started: "This show has already started.",
++  invalid_name: "Enter a guest name of up to 80 characters.",
+   seat_taken: "Seat taken. Pick another one.",
+   unavailable: "Booking is unavailable. Try again.",
+ };
+@@ -23,7 +24,8 @@ export function SeatMap({ seats }: { seats: SeatView[] }) {
+ 
+   return (
+     <form action={action}>
+-      <p role="status">{result && (result.ok ? `Seat ${result.label} is yours.` : MESSAGES[result.error])}</p>
++      <p role="status">{result && (result.ok ? `Seat ${result.label} is yours, ${result.guestName}.` : MESSAGES[result.error])}</p>
++      <input name="guestName" aria-label="Guest name" />
+       <div className={styles.grid}>
+         {seats.map((seat) => (
+           <button
+diff --git b/nextjs/prisma/migrations/20261221144634_guest_name/migration.sql b/nextjs/prisma/migrations/20261221144634_guest_name/migration.sql
+new file mode 100644
+index 0000000..e6fe693
+--- /dev/null
++++ b/nextjs/prisma/migrations/20261221144634_guest_name/migration.sql
+@@ -0,0 +1,2 @@
++-- AlterTable
++ALTER TABLE "Booking" ADD COLUMN     "guestName" TEXT NOT NULL DEFAULT '';
+diff --git a/nextjs/prisma/schema.prisma b/nextjs/prisma/schema.prisma
+index c7c86e5..63734f6 100644
+--- a/nextjs/prisma/schema.prisma
++++ b/nextjs/prisma/schema.prisma
+@@ -39,9 +39,10 @@ model Seat {
+ }
+ 
+ model Booking {
+-  id     Int  @id @default(autoincrement())
+-  seatId Int  @unique
+-  userId Int
+-  seat   Seat @relation(fields: [seatId], references: [id])
+-  user   User @relation(fields: [userId], references: [id])
++  id        Int    @id @default(autoincrement())
++  seatId    Int    @unique
++  userId    Int
++  guestName String @default("")
++  seat      Seat   @relation(fields: [seatId], references: [id])
++  user      User   @relation(fields: [userId], references: [id])
+ }
+diff --git a/nextjs/test/booking.test.ts b/nextjs/test/booking.test.ts
+index 6579a42..88ea641 100644
+--- a/nextjs/test/booking.test.ts
++++ b/nextjs/test/booking.test.ts
+@@ -69,9 +69,10 @@ function actionId(html: string): string {
+ }
+ 
+ /** Sends what the browser sends when a seat button is clicked, and returns the action's result. */
+-async function book(page: { showId: number; action: string }, seatId: unknown, token = "", base = LIVE) {
++async function book(page: { showId: number; action: string }, seatId: unknown, token = "", base = LIVE, guestName = " Ada ") {
+   const body = new FormData();
+   body.set("_1_seatId", String(seatId));
++  body.set("_1_guestName", guestName);
+   body.set("0", '[null,"$K1"]');
+   const response = await fetch(`${base}/shows/${page.showId}`, {
+     method: "POST",
+@@ -94,7 +95,7 @@ test("a signed-in user books a free seat and sees it as theirs", async () => {
+   const page = await open(showId, token);
+   assert.match(page.html, /A1 \(free\)/);
+ 
+-  assert.deepEqual(await book({ showId, action: actionId(page.html) }, seat, token), { ok: true, label: "A1" });
++  assert.deepEqual(await book({ showId, action: actionId(page.html) }, seat, token), { ok: true, label: "A1", guestName: "Ada" });
+   assert.deepEqual(await bookers(seat!), [userId]);
+   assert.match((await open(showId, token)).html, /A1 \(yours\)/);
+   assert.match((await open(showId)).html, /A1 \(taken\)/);
+@@ -140,6 +141,9 @@ test("booking failures are explicit and write nothing", async () => {
+   assert.deepEqual(await book(page, 2147483647, token), { ok: false, error: "seat_not_found" });
+   assert.deepEqual(await book(page, "abc", token), { ok: false, error: "seat_not_found" });
+   assert.deepEqual(await book(page, started.seats[0], token), { ok: false, error: "show_started" });
++  for (const name of [" ", "x".repeat(81)]) {
++    assert.deepEqual(await book(page, seat, token, LIVE, name), { ok: false, error: "invalid_name" });
++  }
+   assert.deepEqual([...(await bookers(seat)), ...(await bookers(started.seats[0]!))], []);
+ });
+ 
