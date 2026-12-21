@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: prototypes/checker
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.18" # The minimum in prototypes/checker/package.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+
+  # Only counts files and tokens. The Next.js tests need PostgreSQL and are not run here.
+  seat-booking-measure:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/seat-booking
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.18"
+      - run: npm ci
+      - run: npm run measure
