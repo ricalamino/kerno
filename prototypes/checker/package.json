@@ -1,0 +1,22 @@
+{
+  "name": "kerno-checker-prototype",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Phase 1 prototype of `kerno check --json`. Not a usable language toolchain.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "kerno": "src/cli.ts"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  }
+}

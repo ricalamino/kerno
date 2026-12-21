@@ -1,0 +1,1 @@
+{"ok":false,"diagnostics":[{"file":"fixtures/fail/recursion.krn","line":19,"col":10,"code":"E_EFFECT_MISSING","expected":"pure","received":"! [db.write]","cause":"view() writes Holds via db.update through retry(), but does not declare db.write.","target":"Holds","call_chain":["view","sweep","retry","db.update"],"fix":"Move the sweep() call out of view(); keep view() pure."}]}

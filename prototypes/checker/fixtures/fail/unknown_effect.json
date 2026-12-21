@@ -1,0 +1,1 @@
+{"ok":false,"diagnostics":[{"file":"fixtures/fail/unknown_effect.krn","line":1,"col":20,"code":"E_EFFECT_UNKNOWN","expected":"db.read | db.write | net | fs | clock","received":"time","cause":"time is not an effect.","fix":"Replace time with one of: db.read, db.write, net, fs, clock."}]}

@@ -1,0 +1,19 @@
+# Issue #1: a read-only view reaches a write hidden two calls down.
+table Seats:
+  id: Int
+  show_id: Int
+  label: Text
+
+table Holds:
+  id: Int
+  show_id: Int
+
+fn expire_stale_holds(show_id: Int) -> Int ! [db.write]:
+  return db.update(Holds, show_id: show_id)
+
+fn available_seats(show_id: Int) -> List<Seats> ! [db.read, db.write]:
+  expire_stale_holds(show_id)
+  return db.select(Seats, show_id: show_id)
+
+fn seat_map_view(show_id: Int) -> List<Seats> ! [db.read]:
+  return available_seats(show_id)

@@ -1,0 +1,10 @@
+table Seats:
+  id: Int
+  id: Text
+
+fn twice(id: Int) -> Int:
+  let id = 1
+  return id
+
+fn twice() -> Seat:
+  return nothing()

@@ -1,0 +1,2 @@
+fn now() -> Int ! [time]:
+  return 0
