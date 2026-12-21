@@ -9,6 +9,8 @@ Thanks for your interest. **Kerno is currently RFC v0.1**—there is no compiler
 | Everyone | [`RFC-0001.md`](./RFC-0001.md) — the specification |
 | AI coding agents | [`AGENTS.md`](./AGENTS.md) — agent workflows, diagnostic contract, pre-PR checklist |
 
+Using a coding agent? The README has a [copy-pasteable prompt](./README.md#try-contributing-with-your-coding-agent) to get it started.
+
 ## How to contribute right now
 
 ### 1. Refine or critique the spec
