@@ -1,0 +1,16 @@
+table Seats:
+  id: Int
+  label: Text
+
+fn rename(id: Int, label: Text) -> Int ! [db.write]:
+  return db.update(Seats, id: label, color: label)
+
+fn seat(id: Int) -> Seats ! [db.read]:
+  return db.select(Seats, id: id)
+
+fn caller() -> Int ! [db.write]:
+  rename("one", "A1")
+  return rename(1)
+
+fn missing() -> Int:
+  let total = totl

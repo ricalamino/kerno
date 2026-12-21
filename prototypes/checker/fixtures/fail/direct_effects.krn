@@ -1,0 +1,15 @@
+# Queries in the function itself: a write must move out, a read may be declared.
+table Seats:
+  id: Int
+  show_id: Int
+  label: Text
+
+table Holds:
+  id: Int
+  show_id: Int
+
+fn release(show_id: Int) -> Int ! [db.read]:
+  return db.update(Holds, show_id: show_id)
+
+fn seats(show_id: Int) -> List<Seats>:
+  return db.select(Seats, show_id: show_id)

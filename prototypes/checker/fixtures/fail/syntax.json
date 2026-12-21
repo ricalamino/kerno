@@ -1,0 +1,1 @@
+{"ok":false,"diagnostics":[{"file":"fixtures/fail/syntax.krn","line":1,"col":12,"code":"E_SYNTAX","expected":":","received":")","cause":"id has no explicit type.","fix":"Write id: followed by its type."}]}

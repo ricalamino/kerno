@@ -1,0 +1,2 @@
+fn total(id) -> Int:
+  return 1

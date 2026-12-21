@@ -1,0 +1,24 @@
+# Every construct the prototype supports, in one file that must check cleanly.
+table Users:
+  id: Int
+  email: Text   # trailing comments are fine
+  active: Bool
+
+fn default_active() -> Bool:
+  return true
+
+# `db` is shorthand for db.read and db.write.
+fn deactivate(email: Text) -> Int ! [db]:
+  let matches = db.select(Users, email: email, active: default_active())
+  return db.update(
+    Users,
+    email: email,
+    active: false
+  )
+
+# Declarations can appear in any order, and effects without native operations propagate.
+fn sync(user: Users) -> Result<List<Users>, Text> ! [net, clock]:
+  return fetch(user, 30, "users \"v1\"")
+
+fn fetch(user: Users, timeout: Int, path: Text) -> Result<List<Users>, Text> ! [net, clock]:
+  return fetch(user, timeout, path)

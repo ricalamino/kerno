@@ -1,0 +1,200 @@
+import type { Expr, FnDecl, Name, Program, TableDecl, TypeExpr } from "./ast.ts";
+import type { Code, Diagnostic, Pos } from "./diagnostics.ts";
+
+/** `null` marks a type that already produced an error, so it is never reported twice. */
+type Type = { name: string; args: Type[] } | null;
+
+const BUILTIN_ARITY = new Map([["Int", 0], ["Text", 0], ["Bool", 0], ["List", 1], ["Result", 2]]);
+
+const INT: Type = { name: "Int", args: [] };
+
+function show(type: Type): string {
+  if (!type) return "unknown";
+  return type.args.length ? `${type.name}<${type.args.map(show).join(", ")}>` : type.name;
+}
+
+function same(a: Type, b: Type): boolean {
+  if (!a || !b) return true;
+  return a.name === b.name && a.args.length === b.args.length && a.args.every((arg, i) => same(arg, b.args[i]!));
+}
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+export function checkTypes(program: Program): Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
+  const tables = new Map<string, { decl: TableDecl; columns: Map<string, Type> }>();
+  const fns = new Map<string, { decl: FnDecl; params: Type[]; returns: Type }>();
+
+  function report(pos: Pos, code: Code, expected: string, received: string, cause: string, fix: string): void {
+    diagnostics.push({ line: pos.line, col: pos.col, code, expected, received, cause, fix });
+  }
+
+  function reportDuplicate({ text, pos }: Name, scope: string): void {
+    report(pos, "E_DUPLICATE_NAME", "unique name", text, `${text} is already defined in ${scope}.`, `Rename this ${text}.`);
+  }
+
+  function resolve(expr: TypeExpr): Type {
+    const arity = BUILTIN_ARITY.get(expr.name) ?? (tables.has(expr.name) ? 0 : undefined);
+    if (arity === undefined) {
+      report(
+        expr.pos, "E_UNKNOWN_NAME", "known type", expr.name, `Type ${expr.name} is not defined.`,
+        `Use ${[...BUILTIN_ARITY.keys(), ...tables.keys()].join(", ")}, or declare table ${expr.name}.`,
+      );
+      return null;
+    }
+    const args = expr.args.map(resolve);
+    if (args.length !== arity) {
+      report(
+        expr.pos, "E_ARG_COUNT", plural(arity, "type argument"), plural(args.length, "type argument"),
+        `${expr.name} takes ${plural(arity, "type argument")}.`, `Give ${expr.name} exactly ${plural(arity, "type argument")}.`,
+      );
+      return null;
+    }
+    return { name: expr.name, args };
+  }
+
+  // Names first, so declarations can refer to each other in any order.
+  const uniqueTables: TableDecl[] = [];
+  for (const decl of program.tables) {
+    if (tables.has(decl.name.text) || BUILTIN_ARITY.has(decl.name.text)) reportDuplicate(decl.name, "this file");
+    else {
+      tables.set(decl.name.text, { decl, columns: new Map() });
+      uniqueTables.push(decl);
+    }
+  }
+  for (const decl of uniqueTables) {
+    const { columns } = tables.get(decl.name.text)!;
+    for (const column of decl.columns) {
+      if (columns.has(column.name.text)) reportDuplicate(column.name, `table ${decl.name.text}`);
+      else columns.set(column.name.text, resolve(column.type));
+    }
+  }
+  const uniqueFns: FnDecl[] = [];
+  for (const decl of program.fns) {
+    if (fns.has(decl.name.text)) {
+      reportDuplicate(decl.name, "this file");
+      continue;
+    }
+    fns.set(decl.name.text, { decl, params: decl.params.map((p) => resolve(p.type)), returns: resolve(decl.returns) });
+    uniqueFns.push(decl);
+  }
+
+  function infer(expr: Expr, scope: Map<string, Type>): Type {
+    switch (expr.kind) {
+      case "literal":
+        return { name: expr.type, args: [] };
+
+      case "name": {
+        const type = scope.get(expr.name);
+        if (type !== undefined) return type;
+        report(
+          expr.pos, "E_UNKNOWN_NAME", "defined variable", expr.name, `Variable ${expr.name} is not defined.`,
+          fns.has(expr.name) ? `Call it: ${expr.name}(...).` : `Define ${expr.name} with let or add it as a parameter.`,
+        );
+        return null;
+      }
+
+      case "call": {
+        const args = expr.args.map((arg) => infer(arg, scope));
+        const fn = fns.get(expr.callee);
+        if (!fn) {
+          report(
+            expr.pos, "E_UNKNOWN_NAME", "defined function", expr.callee, `Function ${expr.callee} is not defined.`,
+            `Declare fn ${expr.callee} or call an existing function.`,
+          );
+          return null;
+        }
+        const signature = `${expr.callee}(${fn.decl.params.map((p, i) => `${p.name.text}: ${show(fn.params[i]!)}`).join(", ")})`;
+        if (args.length !== fn.params.length) {
+          report(
+            expr.pos, "E_ARG_COUNT", plural(fn.params.length, "argument"), plural(args.length, "argument"),
+            `The call does not match ${signature}.`, `Call it as ${signature}.`,
+          );
+          return fn.returns;
+        }
+        args.forEach((type, i) => {
+          const wanted = fn.params[i]!;
+          if (same(wanted, type)) return;
+          const name = fn.decl.params[i]!.name.text;
+          report(
+            expr.args[i]!.pos, "E_TYPE_MISMATCH", show(wanted), show(type),
+            `Argument ${name} of ${expr.callee}() must be ${show(wanted)}.`, `Pass a value of type ${show(wanted)} as ${name}.`,
+          );
+        });
+        return fn.returns;
+      }
+
+      case "query": {
+        const values = expr.columns.map((column) => infer(column.value, scope));
+        const known = expr.op === "select" || expr.op === "update";
+        if (!known) {
+          report(
+            expr.pos, "E_UNKNOWN_NAME", "db.select or db.update", `db.${expr.op}`,
+            `This prototype does not support db.${expr.op}.`, "Use db.select or db.update.",
+          );
+        }
+        const tableName = expr.table.text;
+        const table = tables.get(tableName);
+        if (!table) {
+          report(
+            expr.table.pos, "E_UNKNOWN_NAME", "declared table", tableName, `Table ${tableName} is not declared.`,
+            `Declare table ${tableName} or query an existing table.`,
+          );
+        } else {
+          const seen = new Set<string>();
+          expr.columns.forEach(({ name, value }, i) => {
+            if (seen.has(name.text)) reportDuplicate(name, "this query");
+            seen.add(name.text);
+            const wanted = table.columns.get(name.text);
+            if (wanted === undefined) {
+              report(
+                name.pos, "E_UNKNOWN_NAME", `column of ${tableName}`, name.text,
+                `Table ${tableName} has no column ${name.text}.`, `Use one of: ${[...table.columns.keys()].join(", ")}.`,
+              );
+            } else if (!same(wanted, values[i]!)) {
+              report(
+                value.pos, "E_TYPE_MISMATCH", show(wanted), show(values[i]!),
+                `Column ${tableName}.${name.text} is ${show(wanted)}.`, `Pass a value of type ${show(wanted)} for ${name.text}.`,
+              );
+            }
+          });
+        }
+        if (!known) return null;
+        if (expr.op === "update") return INT;
+        return table ? { name: "List", args: [{ name: tableName, args: [] }] } : null;
+      }
+    }
+  }
+
+  for (const decl of uniqueFns) {
+    const { params, returns } = fns.get(decl.name.text)!;
+    const fnName = `${decl.name.text}()`;
+    const scope = new Map<string, Type>();
+    const define = (name: Name, type: Type): void => {
+      if (scope.has(name.text)) reportDuplicate(name, fnName);
+      else scope.set(name.text, type);
+    };
+    decl.params.forEach((param, i) => define(param.name, params[i]!));
+
+    for (const stmt of decl.body) {
+      const type = infer(stmt.value, scope);
+      if (stmt.kind === "let") define(stmt.name, type);
+      if (stmt.kind === "return" && !same(returns, type)) {
+        report(
+          stmt.value.pos, "E_TYPE_MISMATCH", show(returns), show(type),
+          `${fnName} declares return type ${show(returns)} but returns ${show(type)}.`,
+          `Return a value of type ${show(returns)}, or correct the return type of ${fnName}.`,
+        );
+      }
+    }
+    if (decl.body.at(-1)!.kind !== "return") {
+      report(
+        decl.name.pos, "E_TYPE_MISMATCH", show(returns), "no return", `${fnName} ends without returning a value.`,
+        `End ${fnName} with return and a value of type ${show(returns)}.`,
+      );
+    }
+  }
+  return diagnostics;
+}

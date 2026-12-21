@@ -1,0 +1,19 @@
+# Mutually recursive helpers must terminate and still name the table.
+table Seats:
+  id: Int
+  show_id: Int
+  label: Text
+
+table Holds:
+  id: Int
+  show_id: Int
+
+fn sweep(show_id: Int) -> Int ! [db.write]:
+  return retry(show_id)
+
+fn retry(show_id: Int) -> Int ! [db.write]:
+  sweep(show_id)
+  return db.update(Holds, show_id: show_id)
+
+fn view(show_id: Int) -> Int:
+  return sweep(show_id)
