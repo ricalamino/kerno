@@ -7,9 +7,10 @@ table Seats:
 table Holds:
   id: Int
   show_id: Int
+  expired: Bool
 
 fn release(show_id: Int) -> Int ! [db.read]:
-  return db.update(Holds, show_id: show_id)
+  return db.update(Holds, show_id: show_id, set expired: true)
 
 fn seats(show_id: Int) -> List<Seats>:
   return db.select(Seats, show_id: show_id)

@@ -39,7 +39,7 @@ for [`hidden_write.krn`](./fixtures/fail/hidden_write.krn), formatted here for r
   "diagnostics": [
     {
       "file": "fixtures/fail/hidden_write.krn",
-      "line": 19,
+      "line": 20,
       "col": 10,
       "code": "E_EFFECT_MISSING",
       "expected": "! [db.read]",
@@ -71,9 +71,10 @@ RFC-0001 only shows a function signature. Everything else here is provisional:
 
 - `table Name:` with one `column: Type` per line, and a `:` before every indented block.
 - `let` for local variables and `#` for comments.
-- `db.select(Table, column: value)` returns `List<Table>`. `db.update(Table, column: value)` returns the
-  affected row count as `Int`. Whether an `update` argument filters or assigns is **not** settled; the
-  checker only validates column names and types.
+- `db.select(Table, column: value)` returns `List<Table>`: the rows where every column equals its value.
+- `db.update(Table, column: value, set column: value)` returns the affected row count as `Int`. As in
+  `db.select`, `column: value` chooses rows; `set column: value` assigns. Filters come first.
+- Text literals support the escapes `\"`, `\\`, `\n` and `\t`. `Int` is a 32-bit integer.
 - `if`/`else` is a statement whose condition is a `Bool`. There is no `else if`.
 - `enum Name:` with one case per line. Cases have no payload and are written without a prefix
   (`Err(SeatTaken)`), so a case name can appear in only one enum per file.
@@ -96,6 +97,15 @@ Question 4. Signatures stay short (`! [db.write]`), and each effect error carrie
 
 **`fix` does not widen permissions.** It suggests moving the offending call out of the deepest function
 that also does permitted work. Declaring an effect is suggested only for a function's own `db.read` query.
+
+**`set` marks every assignment in `db.update`.** `column: value` means the same in every `db` operation, and a
+reader never has to guess which columns change. The cost is one more token per assigned column, and code that
+forgets `set` once is an error rather than a wider or narrower update.
+
+**`db.update` needs a filter.** Forgetting one would change every row without any sign of it. The cost is that
+updating a whole table on purpose cannot be written yet.
+
+**A column stores one value:** `Int`, `Text`, `Bool` or an enum. `List`, `Result` and other rows are errors.
 
 **A `Result` cannot be dropped as a statement.** RFC-0001 makes `Result` mandatory so that failures stay
 visible, so a bare `book(seat_id)` is an error, and `match` must name both cases. Ignoring a failure is
@@ -131,8 +141,8 @@ result. The seat-booking draft does use `_:`, but only to match `Text`, which is
 | `E_SYNTAX` | The file does not parse. Only the first syntax error is reported. |
 | `E_UNKNOWN_NAME` | A type, table, column, function, variable, enum case or `db` operation does not exist. |
 | `E_DUPLICATE_NAME` | A name is defined twice in the same scope, a `match` repeats a case, or a variable has the name of an enum case. The body of a duplicate function is not checked. |
-| `E_TYPE_MISMATCH` | An argument, column value or return value has the wrong type, a condition is not `Bool`, a `match` subject is not a `Result` or an enum, or a path does not return. |
-| `E_ARG_COUNT` | A call or a type has the wrong number of arguments. |
+| `E_TYPE_MISMATCH` | An argument, column value or return value has the wrong type, a condition is not `Bool`, a column has a type that cannot be stored, an `Int` literal is too large, a `match` subject is not a `Result` or an enum, or a path does not return. |
+| `E_ARG_COUNT` | A call or a type has the wrong number of arguments, or a `db.update` has no filter or no `set`. |
 | `E_MATCH_MISSING` | A `match` does not handle every case. |
 | `E_RESULT_UNHANDLED` | A statement discards a `Result`, or a `let` stores one that some path never uses. |
 | `E_EFFECT_UNKNOWN` | A signature names an effect that does not exist. |

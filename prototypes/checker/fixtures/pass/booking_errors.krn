@@ -6,12 +6,13 @@ enum BookingError:
 table Bookings:
   id: Int
   seat_id: Int
+  confirmed: Bool
 
 fn book_seat(seat_id: Int, signed_in: Bool, taken: Bool) -> Result<Int, BookingError> ! [db.write]:
   if signed_in:
     if taken:
       return Err(SeatTaken)
-    return Ok(db.update(Bookings, seat_id: seat_id))
+    return Ok(db.update(Bookings, seat_id: seat_id, set confirmed: true))
   return Err(SignInRequired)
 
 fn error_message(error: BookingError) -> Text:

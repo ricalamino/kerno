@@ -3,7 +3,7 @@ table Seats:
   label: Text
 
 fn rename(id: Int, label: Text) -> Int ! [db.write]:
-  return db.update(Seats, id: label, color: label)
+  return db.update(Seats, id: label, set color: label)
 
 fn seat(id: Int) -> Seats ! [db.read]:
   return db.select(Seats, id: id)

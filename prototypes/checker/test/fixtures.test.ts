@@ -74,5 +74,5 @@ test("bad usage and unreadable files exit with 2 and print nothing to stdout", (
 test("without --json the output is readable text", () => {
   const { status, stdout } = kerno("check", "fixtures/fail/hidden_write.krn");
   assert.equal(status, 1);
-  assert.match(stdout, /^fixtures\/fail\/hidden_write\.krn:19:10 E_EFFECT_MISSING\n/);
+  assert.match(stdout, /^fixtures\/fail\/hidden_write\.krn:20:10 E_EFFECT_MISSING\n/);
 });

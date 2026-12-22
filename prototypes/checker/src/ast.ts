@@ -58,11 +58,20 @@ export interface Arm {
 }
 
 export type Expr =
-  | { kind: "literal"; type: "Int" | "Text" | "Bool"; pos: Pos }
+  | { kind: "literal"; type: "Int"; value: number; pos: Pos }
+  | { kind: "literal"; type: "Text"; value: string; pos: Pos }
+  | { kind: "literal"; type: "Bool"; value: boolean; pos: Pos }
   | { kind: "name"; name: string; pos: Pos }
   | { kind: "variant"; variant: Variant; value: Expr; pos: Pos }
   | { kind: "call"; callee: string; args: Expr[]; pos: Pos }
-  | { kind: "query"; op: string; table: Name; columns: { name: Name; value: Expr }[]; pos: Pos };
+  | { kind: "query"; op: string; table: Name; columns: QueryColumn[]; pos: Pos };
+
+/** `name: value` selects rows. `set name: value`, only in `db.update`, assigns to them. */
+export interface QueryColumn {
+  name: Name;
+  value: Expr;
+  set: boolean;
+}
 
 export interface Program {
   tables: TableDecl[];

@@ -51,8 +51,22 @@ test("syntax errors point at the offending token", () => {
     ["fn f() -> Int:\n  return 1 + 2", "2:12", "token", "+"],
     ["fn f() -> Int:\n  return f(1,)", "2:14", "expression", ")"],
     ["fn f() -> Int:\n  return f(", "2:12", "expression", "end of block"],
+    ["fn f() -> Int:\n  return db.update(A, id: 1, set id: 2, id: 3)", "2:41", "set", "id"],
+    ["fn f() -> Int:\n  return db.select(A, set id: 2)", "2:23", "column name", "set"],
+    ['fn f() -> Text:\n  return "a\\q"', "2:12", '\\" \\\\ \\n or \\t', "\\q"],
   ];
   for (const [source, at, expected, received] of cases) {
     assert.deepEqual(syntaxError(source), { at, expected, received }, source);
   }
+});
+
+test("literals keep their value, with escapes decoded", () => {
+  const body = parse('fn f() -> Int:\n  g("a\\"b\\\\n\\n", 42, true)\n  return 1').fns[0]!.body;
+  const call = body[0]!;
+  assert.ok(call.kind === "expr" && call.value.kind === "call");
+  assert.deepEqual(call.value.args.map((arg) => arg.kind === "literal" && arg.value), ['a"b\\n\n', 42, true]);
+});
+
+test("set is an ordinary column name unless another name follows it", () => {
+  assert.deepEqual(check("table A:\n  set: Int\nfn f() -> Int ! [db]:\n  db.select(A, set: 1)\n  return db.update(A, set: 1, set set: 2)"), []);
 });
