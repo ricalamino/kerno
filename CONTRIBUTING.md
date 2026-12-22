@@ -1,6 +1,6 @@
 # Contributing to Kerno
 
-Thanks for your interest. **Kerno is currently RFC v0.1**—there is no compiler, runtime, or CLI yet. This repo is a design proposal; contributions that keep that honesty front and center are the most valuable.
+Thanks for your interest. **Kerno is currently RFC v0.1**—there is no full compiler, runtime, or installable CLI yet. This repo is a design proposal with a small [checker prototype](./prototypes/checker/) and a first [side-by-side example](./examples/seat-booking/); contributions that keep that honesty front and center are the most valuable.
 
 ## Where to start
 
@@ -22,17 +22,18 @@ Propose focused changes to [`RFC-0001.md`](./RFC-0001.md): one topic per issue o
 - [#3](https://github.com/ricalamino/kerno/issues/3) — PostgreSQL migration risk classification
 - [#4](https://github.com/ricalamino/kerno/issues/4) — Phase 0 / Phase 3 benchmarks (failure paths, concurrency)
 
-### 2. Build a Phase 1 vertical slice
+### 2. Extend the Phase 1 checker
 
-Prototype a minimal `kerno check --json` path under `prototypes/<short-name>/` (lexer/parser → boundary + effect checker → compact JSON diagnostics, with passing and failing `.krn` fixtures). See the starter issue:
+[`prototypes/checker/`](./prototypes/checker/) runs a minimal `kerno check --json` on a single `.krn` file. Good starting points:
 
-- [#6](https://github.com/ricalamino/kerno/issues/6) — Phase 1 starter: parser, effect checker, and fixtures
+- Break it: write a `.krn` fixture within the [supported subset](./prototypes/checker/README.md#supported-subset) that gets a wrong or missing diagnostic, and fix it.
+- Add one item from [Not implemented](./prototypes/checker/README.md#not-implemented) that belongs to the checker, with passing and failing fixtures.
 
-Details and the diagnostic contract live in [`AGENTS.md`](./AGENTS.md).
+Run `npm test` and `npm run typecheck` before opening a PR. The diagnostic contract lives in [`AGENTS.md`](./AGENTS.md).
 
 ### 3. Add Phase 0 side-by-side examples
 
-Under `examples/`, compare realistic features (`Next.js + Prisma` vs. draft `.krn`): include failure paths and report file count, line/token counts, and end-to-end edit radius. Tracked in [#4](https://github.com/ricalamino/kerno/issues/4).
+One of three is done: [`examples/seat-booking/`](./examples/seat-booking/). Two more are needed. Under `examples/`, compare realistic features (`Next.js + Prisma` vs. draft `.krn`): include failure paths and report file count, line/token counts, and end-to-end edit radius. Tracked in [#4](https://github.com/ricalamino/kerno/issues/4).
 
 ## License
 
