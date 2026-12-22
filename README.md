@@ -98,7 +98,7 @@ The draft is **40% smaller overall, but adding one field was not cheaper to read
 - [ ] **Phase 2 — Transpiler MVP:** Emit clean TypeScript + React + PostgreSQL migrations from a single `.krn` file.
   - [x] [First slice](./prototypes/transpiler/): functions, `db.select` and `db.update` run against PostgreSQL
   - [ ] React, routes, the client/server split, migrations, and everything in its [known gaps](./prototypes/transpiler/README.md#known-gaps)
-- [ ] **Phase 3 — Agent Loop Benchmark:** Run identical tasks in Claude Code and Codex comparing pass@1, token usage, and turns to green.
+- [ ] **Phase 3 — Agent Loop Benchmark:** Run identical tasks in Claude Code and Codex comparing pass@1, token usage, and turns to green. A [draft protocol](./benchmarks/agent-loop/PROTOCOL.md) exists; nothing has been run.
 
 ---
 
