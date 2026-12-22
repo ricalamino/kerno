@@ -2,7 +2,7 @@
 
 > **⚠️ Kerno is still RFC v0.1. You cannot build an app with it.**  
 > There is no full compiler, no runtime, and no installable CLI. This repository is a **proposal and open RFC** for a full-stack web programming language designed from first principles for AI coding agents (Claude Code, Codex, Cursor, etc.).  
-> What exists today: a minimal, runnable Phase 1 checker prototype ([`prototypes/checker/`](./prototypes/checker/)) and the first of three Phase 0 comparisons ([`examples/seat-booking/`](./examples/seat-booking/)).  
+> What exists today: a minimal, runnable Phase 1 checker prototype ([`prototypes/checker/`](./prototypes/checker/)), a first slice of a transpiler that runs simple queries ([`prototypes/transpiler/`](./prototypes/transpiler/)), and the first of three Phase 0 comparisons ([`examples/seat-booking/`](./examples/seat-booking/)).  
 > **Seeking contributors—human engineers and LLMs/agents alike—to challenge the spec, run benchmarks, and build the MVP.**
 
 ---
@@ -19,7 +19,7 @@ Modern AI coding agents are forced to write web applications in stacks designed 
 
 ## Try it in 30 seconds
 
-The checker prototype parses one `.krn` file and reports type and effect errors. It cannot run or compile Kerno code. Requires Node 22.18 or later.
+The checker prototype parses one `.krn` file and reports type and effect errors. The separate [transpiler prototype](./prototypes/transpiler/) turns the same small subset into TypeScript and SQL. Requires Node 22.18 or later.
 
 ```bash
 git clone https://github.com/ricalamino/kerno.git
@@ -96,6 +96,8 @@ The draft is **40% smaller overall, but adding one field was not cheaper to read
   - [x] [Minimal `kerno check --json` prototype](./prototypes/checker/) for a small, single-file subset
   - [ ] Everything under [Not implemented](./prototypes/checker/README.md#not-implemented) that belongs to the checker, such as operators, `Option`, field access, and more `db` operations
 - [ ] **Phase 2 — Transpiler MVP:** Emit clean TypeScript + React + PostgreSQL migrations from a single `.krn` file.
+  - [x] [First slice](./prototypes/transpiler/): functions, `db.select` and `db.update` run against PostgreSQL
+  - [ ] React, routes, the client/server split, migrations, and everything in its [known gaps](./prototypes/transpiler/README.md#known-gaps)
 - [ ] **Phase 3 — Agent Loop Benchmark:** Run identical tasks in Claude Code and Codex comparing pass@1, token usage, and turns to green.
 
 ---

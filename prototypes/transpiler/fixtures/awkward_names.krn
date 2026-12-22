@@ -1,0 +1,40 @@
+# Valid Kerno whose names or shapes would break naive TypeScript or SQL.
+enum Promise:
+  Kept
+  Broken
+
+table user:
+  id: Int
+  order: Text
+  Order: Promise
+
+fn delete(class: Int, new: Text) -> Int ! [db]:
+  let await = db.select(user, id: class)
+  return db.update(user, id: class, set order: new, set Order: Broken)
+
+# A variable may have the name of a function, and the call still means the function.
+fn total(total: Int) -> Int:
+  let next = twice(total)
+  return total(next)
+
+fn twice(db: Int) -> Int:
+  return db
+
+# The inner matches look at a value the outer ones already narrowed.
+fn nested(state: Promise, result: Result<Int, Promise>) -> Result<Int, Promise>:
+  match state:
+    Kept:
+      match state:
+        Kept: twice(1)
+        Broken: return Err(state)
+    Broken:
+      match result:
+        Ok(_):
+          match result:
+            Ok(number): return Ok(number)
+            Err(string): return Err(string)
+        Err(_): twice(2)
+  let local = Ok(3)
+  match local:
+    Ok(value): return Ok(value)
+    Err(never): return Err(never)
