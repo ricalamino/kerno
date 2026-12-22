@@ -83,7 +83,7 @@ When adding comparison examples (`Next.js + Prisma` vs. `Kerno`):
   - Total file count;
   - Total line count and approximate token count;
   - Number of files required to modify a single field end-to-end.
-- **Phase 3 agent benchmarks (planned):** Measure behavioral / concurrency correctness—not only compile `pass@1`, tokens, and turns. Example scenario (issue #4): a seat-booking race where the fix must preserve the first booking and return a clean conflict to the second caller, rather than dropping the hard branch to satisfy the compiler. Do not invent or publish benchmark numbers until they are actually run.
+- **Phase 3 agent benchmarks (planned):** Measure behavioral / concurrency correctness—not only compile `pass@1`, tokens, and turns. Example scenario (issue #4): a seat-booking race where the fix must preserve the first booking and return a clean conflict to the second caller, rather than dropping the hard branch to satisfy the compiler. The draft rules are in `benchmarks/agent-loop/PROTOCOL.md`. Do not invent or publish benchmark numbers until they are actually run.
 
 ## 6. Do Not
 
