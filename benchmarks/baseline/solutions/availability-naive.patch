@@ -1,0 +1,20 @@
+diff --git a/app/api/shows/[id]/availability/route.ts b/app/api/shows/[id]/availability/route.ts
+new file mode 100644
+index 0000000..2d9d081
+--- /dev/null
++++ b/app/api/shows/[id]/availability/route.ts
+@@ -0,0 +1,14 @@
++import { z } from "zod";
++import { db } from "@/lib/db";
++import { seatMap } from "@/lib/seats";
++
++const ShowId = z.coerce.number().int().positive().max(2147483647);
++
++export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
++  const showId = ShowId.safeParse((await params).id);
++  const show = showId.success && (await db.show.findUnique({ where: { id: showId.data } }));
++  if (!show) return Response.json({ error: "show_not_found" }, { status: 404 });
++
++  const seats = await seatMap(show.id);
++  return Response.json({ total: seats.length, free: seats.filter((seat) => seat.status === "free").length });
++}

@@ -1,9 +1,37 @@
 # Kerno (RFC v0.1)
 
-> **⚠️ Kerno is still RFC v0.1. You cannot build an app with it.**  
+> **⏸️ Kerno is paused since 2026-12-22.** Our own early tests did not support the idea behind it. See [Why Kerno is paused](#why-kerno-is-paused).
+>
+> **⚠️ It never got past RFC v0.1. You cannot build an app with it.**  
 > There is no full compiler, no runtime, and no installable CLI. This repository is a **proposal and open RFC** for a full-stack web programming language designed from first principles for AI coding agents (Claude Code, Codex, Cursor, etc.).  
 > What exists today: a minimal, runnable Phase 1 checker prototype ([`prototypes/checker/`](./prototypes/checker/)), a first slice of a transpiler that runs simple queries ([`prototypes/transpiler/`](./prototypes/transpiler/)), and the first of three Phase 0 comparisons ([`examples/seat-booking/`](./examples/seat-booking/)).  
-> **Seeking contributors—human engineers and LLMs/agents alike—to challenge the spec, run benchmarks, and build the MVP.**
+> The text below describes the proposal as it was written, not a product or a current plan.
+
+---
+
+## Why Kerno is paused
+
+Kerno rests on two claims: agents make fewer mistakes in it than in TypeScript, and they spend fewer tokens. We tested both cheaply before building more. Neither result justified continuing.
+
+**Agents did not make the mistakes Kerno is meant to prevent.** We gave Claude Code (`claude-opus-5-6`) three backend tasks on a small Next.js + Prisma app. Two contained a trap that Kerno targets: a write hidden behind a read, and losing a booking when two people want the same seat. The third was a control.
+
+| | Finished runs | Solved |
+| :--- | ---: | ---: |
+| Hidden write | 6 | 6 |
+| Conflict over a seat | 6 | 6 |
+| Seat limit (control) | 6 | 6 |
+
+**The token savings are doubtful.** In the [one feature we compared](#phase-0-finding-so-far), the Kerno draft was 40% smaller, but editing it meant reading as many tokens as in Next.js. An agent would also have to read a language spec, for which we had budgeted up to 4,000 tokens; the draft saved 696.
+
+**What this does not show:**
+
+- We stopped the test after 18 of 30 planned runs to save cost, so its decision rule was not completed. With no mistake in 12 relevant runs, a true rate of up to about 22% is still possible.
+- The app was small enough for the agent to read nearly all of it. Hidden writes may matter more in a large codebase.
+- It was one model. Kerno itself was not tested against TypeScript.
+
+So Kerno is not refuted. It lacks the evidence that would justify building a language. The tasks, hidden tests, method and figures are in [`benchmarks/baseline/`](./benchmarks/baseline/README.md).
+
+**What would restart it:** real cases, in larger codebases, where agents miss a hidden write or a failure path. Even then, the first thing to try is a checker for TypeScript that reports which table a read path writes to, and through which calls. That idea does not need a new language. If you have such a case, please open an issue.
 
 ---
 
@@ -88,21 +116,25 @@ The draft is **40% smaller overall, but adding one field was not cheaper to read
 
 ## Repository Status & Roadmap
 
+**Paused.** This is where each phase stopped; no work is planned.
+
 - [x] **v0.1 — RFC & Design Principles** (`RFC-0001.md`)
 - [ ] **Phase 0 — Side-by-Side Spec & Benchmarks (1/3 done):** Compare 3 realistic full-stack features in Next.js + Prisma vs. draft `.krn` syntax (token count, file count, edit radius).
   - [x] [Seat booking](./examples/seat-booking/)
   - [ ] Two more examples
-- [ ] **Phase 1 — Toy Parser & Diagnostics (in progress):** Minimal parser + type/effect checker returning compact JSON errors.
+- [ ] **Phase 1 — Toy Parser & Diagnostics (started):** Minimal parser + type/effect checker returning compact JSON errors.
   - [x] [Minimal `kerno check --json` prototype](./prototypes/checker/) for a small, single-file subset
   - [ ] Everything under [Not implemented](./prototypes/checker/README.md#not-implemented) that belongs to the checker, such as operators, `Option`, field access, and more `db` operations
 - [ ] **Phase 2 — Transpiler MVP:** Emit clean TypeScript + React + PostgreSQL migrations from a single `.krn` file.
   - [x] [First slice](./prototypes/transpiler/): functions, `db.select` and `db.update` run against PostgreSQL
   - [ ] React, routes, the client/server split, migrations, and everything in its [known gaps](./prototypes/transpiler/README.md#known-gaps)
-- [ ] **Phase 3 — Agent Loop Benchmark:** Run identical tasks in Claude Code and Codex comparing pass@1, token usage, and turns to green. A [draft protocol](./benchmarks/agent-loop/PROTOCOL.md) exists; nothing has been run.
+- [ ] **Phase 3 — Agent Loop Benchmark:** Run identical tasks in Claude Code and Codex comparing pass@1, token usage, and turns to green. A [draft protocol](./benchmarks/agent-loop/PROTOCOL.md) exists; it has not been run. A smaller [baseline check](./benchmarks/baseline/README.md) in TypeScript was run in part, and led to the pause.
 
 ---
 
 ## Try contributing with your coding agent
+
+> While Kerno is paused, please open an issue before spending time or tokens on a change.
 
 Paste this into Claude Code, Codex, Cursor, or another agent, from a clone of your fork:
 
@@ -126,6 +158,8 @@ Do not claim anything works unless you ran it.
 ---
 
 ## Contributing (Humans & LLMs Welcome)
+
+While Kerno is paused, the most useful contribution is a real case where an agent missed a hidden write or a failure path in a large codebase. Other issues and PRs may wait a long time for an answer.
 
 Nothing is set in stone. Whether you are a human engineer or running an AI coding agent, contributions are welcome—see [`CONTRIBUTING.md`](./CONTRIBUTING.md) (and [`AGENTS.md`](./AGENTS.md) for agent workflows). Licensed under [MIT](./LICENSE).
 

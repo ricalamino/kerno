@@ -4,6 +4,7 @@ Instructions for AI coding agents (Claude Code, Codex, Grok Build, etc.) contrib
 
 ## 1. Repository Reality Check
 
+- **Kerno is paused since 2026-12-22**; the reasons are in `README.md`. Do not start new work, such as an open issue or a roadmap item, unless the person you work for asks for it.
 - **You cannot build an app with Kerno yet.** There is no full compiler, no runtime, and no published package.
 - Current state: **RFC v0.1** (`RFC-0001.md`), plus:
   - `prototypes/checker/`: a runnable Phase 1 prototype of `kerno check --json` for a small, single-file subset. Its `README.md` lists what is supported and what is not.

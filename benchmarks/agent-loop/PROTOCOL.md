@@ -1,6 +1,7 @@
 # Agent loop benchmark: protocol
 
-- **Status:** draft, version 0.1. **Nothing has been run and there are no results.** Kerno cannot do most of
+- **Status:** draft, version 0.1, on hold while Kerno is [paused](../../README.md#why-kerno-is-paused).
+  **Nothing has been run and there are no results.** Kerno cannot do most of
   the tasks yet; see [Before the first run](#before-the-first-run).
 - **Covers:** Phase 3 of [RFC-0001](../../RFC-0001.md) and
   [issue #4](https://github.com/ricalamino/kerno/issues/4), limited to backend code.

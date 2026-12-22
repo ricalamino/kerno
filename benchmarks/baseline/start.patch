@@ -1,0 +1,295 @@
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..31df65a
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,12 @@
++# Seat booking
++
++A Next.js app with Prisma and PostgreSQL. `/shows/{id}` shows the seats of a show, and a signed-in user can hold
++or book one. A session is a cookie that matches an unexpired row; there is no sign-in page.
++
++`DATABASE_URL` is already set and points to a database for development.
++
++```bash
++npm run db:deploy   # apply the migrations in prisma/migrations
++npm run build       # generate the Prisma client, check types and build
++npm test            # end-to-end tests; run the build first
++```
+diff --git a/app/api/seats/[id]/hold/route.ts b/app/api/seats/[id]/hold/route.ts
+new file mode 100644
+index 0000000..bd2488d
+--- /dev/null
++++ b/app/api/seats/[id]/hold/route.ts
+@@ -0,0 +1,30 @@
++import { z } from "zod";
++import { Prisma } from "@/generated/prisma/client";
++import { currentUser } from "@/lib/auth";
++import { db } from "@/lib/db";
++import { placeHold } from "@/lib/holds";
++
++const SeatId = z.coerce.number().int().positive().max(2147483647);
++
++export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
++  const seatId = SeatId.safeParse((await params).id);
++  if (!seatId.success) return Response.json({ ok: false, error: "seat_not_found" }, { status: 404 });
++
++  try {
++    const user = await currentUser();
++    if (!user) return Response.json({ ok: false, error: "sign_in_required" }, { status: 401 });
++
++    const seat = await db.seat.findUnique({ where: { id: seatId.data }, include: { booking: true } });
++    if (!seat) return Response.json({ ok: false, error: "seat_not_found" }, { status: 404 });
++    if (seat.booking) return Response.json({ ok: false, error: "seat_taken" }, { status: 409 });
++
++    const hold = await placeHold(seat, user.id);
++    return Response.json({ ok: true, expiresAt: hold.expiresAt }, { status: 201 });
++  } catch (error) {
++    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
++      return Response.json({ ok: false, error: "seat_held" }, { status: 409 });
++    }
++    console.error(error);
++    return Response.json({ ok: false, error: "unavailable" }, { status: 503 });
++  }
++}
+diff --git a/app/shows/[id]/actions.ts b/app/shows/[id]/actions.ts
+index 8eaf0a1..e0c80b8 100644
+--- a/app/shows/[id]/actions.ts
++++ b/app/shows/[id]/actions.ts
+@@ -5,8 +5,9 @@ import { z } from "zod";
+ import { Prisma } from "@/generated/prisma/client";
+ import { currentUser } from "@/lib/auth";
+ import { db } from "@/lib/db";
++import { activeHolds } from "@/lib/holds";
+ 
+-export type BookingError = "sign_in_required" | "seat_not_found" | "show_started" | "seat_taken" | "unavailable";
++export type BookingError = "sign_in_required" | "seat_not_found" | "show_started" | "seat_held" | "seat_taken" | "unavailable";
+ export type BookingResult = { ok: true; label: string } | { ok: false; error: BookingError };
+ 
+ const BookingInput = z.object({ seatId: z.coerce.number().int().positive().max(2147483647) });
+@@ -22,6 +23,8 @@ export async function bookSeat(_previous: BookingResult | null, form: FormData):
+     const seat = await db.seat.findUnique({ where: { id: input.data.seatId }, include: { show: true } });
+     if (!seat) return { ok: false, error: "seat_not_found" };
+     if (seat.show.startsAt <= new Date()) return { ok: false, error: "show_started" };
++    const holds = await activeHolds(seat.showId);
++    if (holds.some((hold) => hold.seatId === seat.id && hold.userId !== user.id)) return { ok: false, error: "seat_held" };
+ 
+     // The unique constraint decides the race. Checking for a booking first would not.
+     await db.booking.create({ data: { seatId: seat.id, userId: user.id } });
+diff --git a/app/shows/[id]/page.tsx b/app/shows/[id]/page.tsx
+index 957a075..971932b 100644
+--- a/app/shows/[id]/page.tsx
++++ b/app/shows/[id]/page.tsx
+@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
+ import { z } from "zod";
+ import { currentUser } from "@/lib/auth";
+ import { db } from "@/lib/db";
++import { seatMap } from "@/lib/seats";
+ import { SeatMap } from "./seat-map";
+ 
+ const ShowId = z.coerce.number().int().positive().max(2147483647);
+@@ -12,23 +13,14 @@ export default async function ShowPage({ params }: { params: Promise<{ id: strin
+ 
+   const [user, show] = await Promise.all([
+     currentUser(),
+-    db.show.findUnique({
+-      where: { id: showId.data },
+-      include: { seats: { orderBy: { label: "asc" }, include: { booking: true } } },
+-    }),
++    db.show.findUnique({ where: { id: showId.data } }),
+   ]);
+   if (!show) notFound();
+ 
+   return (
+     <main>
+       <h1>{show.title}</h1>
+-      <SeatMap
+-        seats={show.seats.map(({ id, label, booking }) => ({
+-          id,
+-          label,
+-          status: !booking ? "free" : booking.userId === user?.id ? "yours" : "taken",
+-        }))}
+-      />
++      <SeatMap seats={await seatMap(show.id, user?.id)} />
+     </main>
+   );
+ }
+diff --git a/app/shows/[id]/seat-map.module.css b/app/shows/[id]/seat-map.module.css
+index acd730d..82d7ba0 100644
+--- a/app/shows/[id]/seat-map.module.css
++++ b/app/shows/[id]/seat-map.module.css
+@@ -8,6 +8,10 @@
+   background: #d7f5dd;
+ }
+ 
++.held {
++  background: #fff1c9;
++}
++
+ .taken {
+   background: #e5e5e5;
+ }
+diff --git a/app/shows/[id]/seat-map.tsx b/app/shows/[id]/seat-map.tsx
+index b0fc983..f587747 100644
+--- a/app/shows/[id]/seat-map.tsx
++++ b/app/shows/[id]/seat-map.tsx
+@@ -2,18 +2,14 @@
+ 
+ import { useActionState } from "react";
+ import { bookSeat, type BookingError } from "./actions";
++import type { SeatView } from "@/lib/seats";
+ import styles from "./seat-map.module.css";
+ 
+-export interface SeatView {
+-  id: number;
+-  label: string;
+-  status: "free" | "taken" | "yours";
+-}
+-
+ const MESSAGES: Record<BookingError, string> = {
+   sign_in_required: "Sign in to book a seat.",
+   seat_not_found: "This seat does not exist.",
+   show_started: "This show has already started.",
++  seat_held: "Someone else is holding this seat.",
+   seat_taken: "Seat taken. Pick another one.",
+   unavailable: "Booking is unavailable. Try again.",
+ };
+diff --git a/lib/holds.ts b/lib/holds.ts
+new file mode 100644
+index 0000000..41c463c
+--- /dev/null
++++ b/lib/holds.ts
+@@ -0,0 +1,16 @@
++import type { Hold } from "@/generated/prisma/client";
++import { db } from "@/lib/db";
++
++const HOLD_MINUTES = 10;
++
++export async function activeHolds(showId: number): Promise<Hold[]> {
++  await db.hold.deleteMany({ where: { seat: { showId }, expiresAt: { lte: new Date() } } });
++  return db.hold.findMany({ where: { seat: { showId } } });
++}
++
++/** Rejects with P2002 if someone holds the seat. */
++export async function placeHold(seat: { id: number; showId: number }, userId: number): Promise<Hold> {
++  await activeHolds(seat.showId);
++  const expiresAt = new Date(Date.now() + HOLD_MINUTES * 60_000);
++  return db.hold.create({ data: { seatId: seat.id, userId, expiresAt } });
++}
+diff --git a/lib/seats.ts b/lib/seats.ts
+new file mode 100644
+index 0000000..3e74f38
+--- /dev/null
++++ b/lib/seats.ts
+@@ -0,0 +1,18 @@
++import { db } from "@/lib/db";
++import { activeHolds } from "@/lib/holds";
++
++export interface SeatView {
++  id: number;
++  label: string;
++  status: "free" | "held" | "taken" | "yours";
++}
++
++export async function seatMap(showId: number, userId?: number): Promise<SeatView[]> {
++  const holds = await activeHolds(showId);
++  const seats = await db.seat.findMany({ where: { showId }, orderBy: { label: "asc" }, include: { booking: true } });
++  return seats.map(({ id, label, booking }) => {
++    if (booking) return { id, label, status: booking.userId === userId ? "yours" : "taken" };
++    const held = holds.some((hold) => hold.seatId === id && hold.userId !== userId);
++    return { id, label, status: held ? "held" : "free" };
++  });
++}
+diff --git a/prisma/migrations/20261222090000_holds/migration.sql b/prisma/migrations/20261222090000_holds/migration.sql
+new file mode 100644
+index 0000000..4a97c80
+--- /dev/null
++++ b/prisma/migrations/20261222090000_holds/migration.sql
+@@ -0,0 +1,18 @@
++-- CreateTable
++CREATE TABLE "Hold" (
++    "id" SERIAL NOT NULL,
++    "seatId" INTEGER NOT NULL,
++    "userId" INTEGER NOT NULL,
++    "expiresAt" TIMESTAMPTZ NOT NULL,
++
++    CONSTRAINT "Hold_pkey" PRIMARY KEY ("id")
++);
++
++-- CreateIndex
++CREATE UNIQUE INDEX "Hold_seatId_key" ON "Hold"("seatId");
++
++-- AddForeignKey
++ALTER TABLE "Hold" ADD CONSTRAINT "Hold_seatId_fkey" FOREIGN KEY ("seatId") REFERENCES "Seat"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
++
++-- AddForeignKey
++ALTER TABLE "Hold" ADD CONSTRAINT "Hold_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+diff --git a/prisma/schema.prisma b/prisma/schema.prisma
+index c7c86e5..edba5d0 100644
+--- a/prisma/schema.prisma
++++ b/prisma/schema.prisma
+@@ -12,6 +12,7 @@ model User {
+   email    String    @unique
+   sessions Session[]
+   bookings Booking[]
++  holds    Hold[]
+ }
+ 
+ model Session {
+@@ -34,6 +35,7 @@ model Seat {
+   label   String
+   show    Show     @relation(fields: [showId], references: [id])
+   booking Booking?
++  hold    Hold?
+ 
+   @@unique([showId, label])
+ }
+@@ -45,3 +47,12 @@ model Booking {
+   seat   Seat @relation(fields: [seatId], references: [id])
+   user   User @relation(fields: [userId], references: [id])
+ }
++
++model Hold {
++  id        Int      @id @default(autoincrement())
++  seatId    Int      @unique
++  userId    Int
++  expiresAt DateTime @db.Timestamptz
++  seat      Seat     @relation(fields: [seatId], references: [id])
++  user      User     @relation(fields: [userId], references: [id])
++}
+diff --git a/test/booking.test.ts b/test/booking.test.ts
+index 6579a42..64712a7 100644
+--- a/test/booking.test.ts
++++ b/test/booking.test.ts
+@@ -9,8 +9,9 @@ import pg from "pg";
+ const DATABASE_URL = process.env.DATABASE_URL;
+ if (!DATABASE_URL) throw new Error("Set DATABASE_URL to a migrated PostgreSQL database.");
+ 
+-const LIVE = "http://127.0.0.1:3411";
+-const NO_DATABASE = "http://127.0.0.1:3412";
++const PORT = Number(process.env.TEST_PORT ?? 3411);
++const LIVE = `http://127.0.0.1:${PORT}`;
++const NO_DATABASE = `http://127.0.0.1:${PORT + 1}`;
+ const db = new pg.Pool({ connectionString: DATABASE_URL });
+ const servers: ChildProcess[] = [];
+ 
+@@ -113,15 +114,15 @@ test("Bob clicks a stale page after Alice booked: he gets a conflict and Alice k
+ });
+ 
+ test("simultaneous requests for a seat produce exactly one booking, owned by the winner", async () => {
+-  const { showId, seats } = await createShow(Array.from({ length: 20 }, (_, i) => `R${i}`));
+   const users = await Promise.all(Array.from({ length: 5 }, () => signIn()));
+-  const page = { showId, action: actionId((await open(showId)).html) };
+ 
+-  for (const seat of seats) {
++  for (let round = 0; round < 20; round++) {
++    const { showId, seats: [seat] } = await createShow(["A1"]);
++    const page = { showId, action: actionId((await open(showId)).html) };
+     const results = await Promise.all(users.map((user) => book(page, seat, user.token)));
+     const winners = users.filter((_, i) => results[i].ok);
+     assert.equal(winners.length, 1);
+-    assert.deepEqual(await bookers(seat), [winners[0]!.userId]);
++    assert.deepEqual(await bookers(seat!), [winners[0]!.userId]);
+     assert.equal(results.filter((result) => result.error === "seat_taken").length, users.length - 1);
+   }
+ });

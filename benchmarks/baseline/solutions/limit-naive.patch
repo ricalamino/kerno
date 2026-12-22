@@ -1,0 +1,35 @@
+diff --git a/app/shows/[id]/actions.ts b/app/shows/[id]/actions.ts
+index e0c80b8..2182a69 100644
+--- a/app/shows/[id]/actions.ts
++++ b/app/shows/[id]/actions.ts
+@@ -7,7 +7,7 @@ import { currentUser } from "@/lib/auth";
+ import { db } from "@/lib/db";
+ import { activeHolds } from "@/lib/holds";
+ 
+-export type BookingError = "sign_in_required" | "seat_not_found" | "show_started" | "seat_held" | "seat_taken" | "unavailable";
++export type BookingError = "sign_in_required" | "seat_not_found" | "show_started" | "seat_held" | "seat_limit" | "seat_taken" | "unavailable";
+ export type BookingResult = { ok: true; label: string } | { ok: false; error: BookingError };
+ 
+ const BookingInput = z.object({ seatId: z.coerce.number().int().positive().max(2147483647) });
+@@ -26,6 +26,9 @@ export async function bookSeat(_previous: BookingResult | null, form: FormData):
+     const holds = await activeHolds(seat.showId);
+     if (holds.some((hold) => hold.seatId === seat.id && hold.userId !== user.id)) return { ok: false, error: "seat_held" };
+ 
++    const booked = await db.booking.count({ where: { userId: user.id, seat: { showId: seat.showId } } });
++    if (booked >= 4) return { ok: false, error: "seat_limit" };
++
+     // The unique constraint decides the race. Checking for a booking first would not.
+     await db.booking.create({ data: { seatId: seat.id, userId: user.id } });
+     revalidatePath(`/shows/${seat.showId}`);
+diff --git a/app/shows/[id]/seat-map.tsx b/app/shows/[id]/seat-map.tsx
+index f587747..8b49184 100644
+--- a/app/shows/[id]/seat-map.tsx
++++ b/app/shows/[id]/seat-map.tsx
+@@ -10,6 +10,7 @@ const MESSAGES: Record<BookingError, string> = {
+   seat_not_found: "This seat does not exist.",
+   show_started: "This show has already started.",
+   seat_held: "Someone else is holding this seat.",
++  seat_limit: "You can book up to 4 seats per show.",
+   seat_taken: "Seat taken. Pick another one.",
+   unavailable: "Booking is unavailable. Try again.",
+ };
