@@ -19,8 +19,8 @@ function codes(source: string): string[] {
 test("each written table gets its own diagnostic", () => {
   const errors = effectErrors(`
 fn both() -> Int ! [db.write]:
-  db.update(A)
-  return db.update(B)
+  db.update(A, id: 1, set id: 2)
+  return db.update(B, id: 1, set id: 2)
 fn view() -> Int:
   return both()
 `);
@@ -30,7 +30,7 @@ fn view() -> Int:
 test("the shortest chain to a table wins", () => {
   const errors = effectErrors(`
 fn write() -> Int ! [db.write]:
-  return db.update(A)
+  return db.update(A, id: 1, set id: 2)
 fn wrap() -> Int ! [db.write]:
   return write()
 fn view() -> Int:
@@ -43,7 +43,7 @@ fn view() -> Int:
 test("a helper with a wrong signature does not hide the table from callers above it", () => {
   const errors = effectErrors(`
 fn liar() -> Int:
-  return db.update(A)
+  return db.update(A, id: 1, set id: 2)
 fn helper() -> Int ! [db.write]:
   return liar()
 fn view() -> Int:
@@ -81,7 +81,7 @@ fn view() -> Int:
 test("calls inside arguments and column values count", () => {
   const errors = effectErrors(`
 fn write() -> Int ! [db.write]:
-  return db.update(A)
+  return db.update(A, id: 1, set id: 2)
 fn id(x: Int) -> Int:
   return x
 fn one() -> Int:
@@ -95,7 +95,7 @@ fn two() -> List<B> ! [db.read]:
 test("effects count in conditions, subjects, branches, cases and payloads", () => {
   const errors = effectErrors(`
 fn ready() -> Bool ! [db.write]:
-  db.update(A)
+  db.update(A, id: 1, set id: 2)
   return true
 fn in_condition() -> Int:
   if ready():
@@ -105,15 +105,15 @@ fn in_else(a: Bool) -> Int:
   if a:
     return 1
   else:
-    return db.update(A)
+    return db.update(A, id: 1, set id: 2)
 fn in_case(a: Result<Int, Int>) -> Int:
   match a:
     Ok(_): return 1
-    Err(_): return db.update(B)
+    Err(_): return db.update(B, id: 1, set id: 2)
 fn in_payload() -> Result<Int, Int>:
-  return Ok(db.update(A))
+  return Ok(db.update(A, id: 1, set id: 2))
 fn save() -> Result<Int, Int> ! [db.write]:
-  return Ok(db.update(B))
+  return Ok(db.update(B, id: 1, set id: 2))
 fn in_subject() -> Int:
   match save():
     Ok(n): return n
@@ -215,15 +215,15 @@ fn f(a: Bool, b: Bool) -> Int:
 });
 
 test("db covers reads and writes", () => {
-  assert.deepEqual(effectErrors("fn f() -> List<A> ! [db]:\n  db.update(A)\n  return db.select(A)\n"), []);
+  assert.deepEqual(effectErrors("fn f() -> List<A> ! [db]:\n  db.update(A, id: 1, set id: 2)\n  return db.select(A)\n"), []);
 });
 
 test("no fix for a write proposes adding db.write", () => {
   const errors = effectErrors(`
 fn direct() -> Int:
-  return db.update(A)
+  return db.update(A, id: 1, set id: 2)
 fn mixed() -> List<A> ! [db]:
-  db.update(A)
+  db.update(A, id: 1, set id: 2)
   return db.select(A)
 fn view() -> List<A> ! [db.read]:
   return mixed()
@@ -235,7 +235,7 @@ fn view() -> List<A> ! [db.read]:
 });
 
 test("a misspelled effect is reported once, without a missing-effect error", () => {
-  assert.deepEqual(codes(`${TABLES}fn f() -> Int ! [db.wrte]:\n  return db.update(A)\n`), ["E_EFFECT_UNKNOWN"]);
+  assert.deepEqual(codes(`${TABLES}fn f() -> Int ! [db.wrte]:\n  return db.update(A, id: 1, set id: 2)\n`), ["E_EFFECT_UNKNOWN"]);
 });
 
 test("one mistake produces one type error", () => {
@@ -246,9 +246,9 @@ test("one mistake produces one type error", () => {
     ["fn f() -> Int:\n  let a = g()\n  return a", "E_UNKNOWN_NAME"],
     ["fn f() -> Int:\n  return f", "E_UNKNOWN_NAME"],
     ["fn f(a: List<Int>) -> List<Text>:\n  return a", "E_TYPE_MISMATCH"],
-    ["fn f() -> Int ! [db]:\n  return db.update(Nope)", "E_UNKNOWN_NAME"],
+    ["fn f() -> Int ! [db]:\n  return db.update(Nope, id: 1, set id: 2)", "E_UNKNOWN_NAME"],
     [`${TABLES}fn f() -> Int ! [db]:\n  return db.remove(A)`, "E_UNKNOWN_NAME"],
-    [`${TABLES}fn f() -> Int ! [db]:\n  return db.update(A, id: 1, id: 2)`, "E_DUPLICATE_NAME"],
+    [`${TABLES}fn f() -> Int ! [db]:\n  return db.update(A, id: 1, id: 2, set id: 3)`, "E_DUPLICATE_NAME"],
     ["fn f(a: Result<Int, Int>) -> Int:\n  a\n  return 1", "E_RESULT_UNHANDLED"],
     ["fn f(a: Result<Int, Int>) -> Int:\n  match a:\n    Ok(n): return n\n    Ok(m): return m\n    Err(n): return n", "E_DUPLICATE_NAME"],
     ["fn f() -> Int:\n  match nope:\n    Ok(n): return n\n    Err(n): return n", "E_UNKNOWN_NAME"],

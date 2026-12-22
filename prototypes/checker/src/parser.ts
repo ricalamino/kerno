@@ -1,6 +1,6 @@
 import {
-  openPath, type Arm, type EnumDecl, type Expr, type Field, type FnDecl, type Name, type Program, type Stmt, type TableDecl,
-  type TypeExpr, type Variant,
+  openPath, type Arm, type EnumDecl, type Expr, type Field, type FnDecl, type Name, type Program, type QueryColumn,
+  type Stmt, type TableDecl, type TypeExpr, type Variant,
 } from "./ast.ts";
 import { SyntaxFailure } from "./diagnostics.ts";
 import { lex, type Token } from "./lexer.ts";
@@ -30,6 +30,19 @@ function rejectUnreachable(body: Stmt[], enums: EnumDecl[]): void {
       rejectUnreachable(stmt.else ?? [], enums);
     }
     if (stmt.kind === "match") for (const arm of stmt.arms) rejectUnreachable(arm.body, enums);
+  });
+}
+
+const ESCAPES = new Map([['"', '"'], ["\\", "\\"], ["n", "\n"], ["t", "\t"]]);
+
+function unescape({ text, pos }: Token): string {
+  return text.slice(1, -1).replace(/\\(.)/gu, (escape, char: string, offset: number) => {
+    const value = ESCAPES.get(char);
+    if (value !== undefined) return value;
+    throw new SyntaxFailure(
+      { line: pos.line, col: pos.col + 1 + offset }, '\\" \\\\ \\n or \\t', escape, `${escape} is not an escape sequence.`,
+      `Write \\${escape} for a literal backslash.`,
+    );
   });
 }
 
@@ -177,11 +190,16 @@ class Parser {
   private expr(): Expr {
     const token = this.peek();
     const pos = token.pos;
-    if (token.kind === "int" || token.kind === "text") {
+    if (token.kind === "int") {
       this.index++;
-      return { kind: "literal", type: token.kind === "int" ? "Int" : "Text", pos };
+      return { kind: "literal", type: "Int", value: Number(token.text), pos };
     }
-    if (this.accept("true") || this.accept("false")) return { kind: "literal", type: "Bool", pos };
+    if (token.kind === "text") {
+      this.index++;
+      return { kind: "literal", type: "Text", value: unescape(token), pos };
+    }
+    if (this.accept("true")) return { kind: "literal", type: "Bool", value: true, pos };
+    if (this.accept("false")) return { kind: "literal", type: "Bool", value: false, pos };
 
     const variant = this.variant();
     if (variant) {
@@ -201,11 +219,22 @@ class Parser {
     const op = this.name("query operation").text;
     this.expect("(");
     const table = this.name("table name");
-    const columns: { name: Name; value: Expr }[] = [];
+    const columns: QueryColumn[] = [];
     while (this.accept(",")) {
+      const set = this.peek().text === "set" && this.tokens[this.index + 1]?.kind === "ident";
+      if (set && op !== "update") {
+        this.fail("column name", `db.${op} does not assign columns.`, "Remove set to use the column as a filter.");
+      }
+      if (set) this.index++;
+      else if (columns.at(-1)?.set) {
+        this.fail(
+          "set", "A column without set is a filter, and filters come before assignments.",
+          "Write set before the column to assign it, or move the filter before the first set.",
+        );
+      }
       const name = this.name("column name");
       this.expect(":");
-      columns.push({ name, value: this.expr() });
+      columns.push({ name, value: this.expr(), set });
     }
     this.expect(")");
     return { kind: "query", op, table, columns, pos };

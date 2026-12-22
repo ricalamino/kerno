@@ -13,7 +13,7 @@ fn deactivate(email: Text) -> Int ! [db]:
   return db.update(
     Users,
     email: email,
-    active: false
+    set active: false
   )
 
 # Declarations can appear in any order, and effects without native operations propagate.

@@ -12,6 +12,11 @@ type Type = { name: string; args: Type[] } | null;
 
 const BUILTIN_ARITY = new Map([["Int", 0], ["Text", 0], ["Bool", 0], ["List", 1], ["Result", 2]]);
 
+/** Int is a PostgreSQL integer. There are no negative literals. */
+const MAX_INT = 2 ** 31 - 1;
+
+const COLUMN_TYPES = new Set(["Int", "Text", "Bool"]);
+
 const INT: Type = { name: "Int", args: [] };
 const BOOL: Type = { name: "Bool", args: [] };
 
@@ -101,7 +106,15 @@ export function checkTypes(program: Program): Diagnostic[] {
     const { columns } = tables.get(decl.name.text)!;
     for (const column of decl.columns) {
       if (columns.has(column.name.text)) reportDuplicate(column.name, `table ${decl.name.text}`);
-      else columns.set(column.name.text, resolve(column.type));
+      else {
+        const type = resolve(column.type);
+        columns.set(column.name.text, type);
+        if (!type || COLUMN_TYPES.has(type.name) || enums.has(type.name)) continue;
+        report(
+          column.type.pos, "E_TYPE_MISMATCH", "Int, Text, Bool or enum", show(type), `A column cannot store ${show(type)}.`,
+          tables.has(type.name) ? `Store the id of the ${type.name} row as Int.` : "Move these values to their own table.",
+        );
+      }
     }
   }
   const uniqueFns: FnDecl[] = [];
@@ -117,6 +130,12 @@ export function checkTypes(program: Program): Diagnostic[] {
   function infer(expr: Expr, scope: Map<string, Type>): Type {
     switch (expr.kind) {
       case "literal":
+        if (expr.type === "Int" && expr.value > MAX_INT) {
+          report(
+            expr.pos, "E_TYPE_MISMATCH", `Int up to ${MAX_INT}`, "larger number", "Int is a 32-bit integer.",
+            `Use a number up to ${MAX_INT}.`,
+          );
+        }
         return { name: expr.type, args: [] };
 
       case "name": {
@@ -190,10 +209,12 @@ export function checkTypes(program: Program): Diagnostic[] {
             `Declare table ${tableName} or query an existing table.`,
           );
         } else {
-          const seen = new Set<string>();
-          expr.columns.forEach(({ name, value }, i) => {
-            if (seen.has(name.text)) reportDuplicate(name, "this query");
-            seen.add(name.text);
+          // A column may be both a filter and an assignment: `status: Held, set status: Free`.
+          const seen = { filters: new Set<string>(), sets: new Set<string>() };
+          expr.columns.forEach(({ name, value, set }, i) => {
+            const names = set ? seen.sets : seen.filters;
+            if (names.has(name.text)) reportDuplicate(name, "this query");
+            names.add(name.text);
             const wanted = table.columns.get(name.text);
             if (wanted === undefined) {
               report(
@@ -207,11 +228,27 @@ export function checkTypes(program: Program): Diagnostic[] {
               );
             }
           });
+          if (expr.op === "update") checkUpdate(expr.pos, tableName, seen.filters.size, seen.sets.size);
         }
         if (!known) return null;
         if (expr.op === "update") return INT;
         return table ? { name: "List", args: [{ name: tableName, args: [] }] } : null;
       }
+    }
+  }
+
+  /** One error at a time: an update written without `set` has both problems, but one cause. */
+  function checkUpdate(pos: Pos, table: string, filters: number, sets: number): void {
+    if (sets === 0) {
+      report(
+        pos, "E_ARG_COUNT", "at least 1 set column", "0 set columns", `db.update(${table}, ...) does not say what to change.`,
+        "Write set before each column to assign: set column: value. Columns without set choose the rows.",
+      );
+    } else if (filters === 0) {
+      report(
+        pos, "E_ARG_COUNT", "at least 1 filter", "0 filters", `db.update(${table}, ...) would change every row.`,
+        "Add column: value before the first set to choose the rows.",
+      );
     }
   }
 

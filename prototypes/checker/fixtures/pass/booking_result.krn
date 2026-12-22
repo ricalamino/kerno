@@ -6,7 +6,7 @@ table Bookings:
 
 fn confirm(seat_id: Int, signed_in: Bool) -> Result<Int, Text> ! [db.write]:
   if signed_in:
-    return Ok(db.update(Bookings, seat_id: seat_id, confirmed: true))
+    return Ok(db.update(Bookings, seat_id: seat_id, set confirmed: true))
   return Err("Sign in to book a seat.")
 
 fn confirm_message(seat_id: Int, signed_in: Bool) -> Text ! [db.write]:
