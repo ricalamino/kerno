@@ -1,0 +1,26 @@
+# A failure that nobody handles, a misspelled case, and a pattern that would match everything.
+enum BookingError:
+  SignInRequired
+  SeatTaken
+  Unavailable
+
+fn unhandled(error: BookingError) -> Text:
+  match error:
+    SignInRequired: return "Sign in to book a seat."
+
+fn misspelled(error: BookingError) -> Text:
+  match error:
+    SignInRequired: return "Sign in to book a seat."
+    SeatTakn: return "Seat taken."
+    Unavailable: return "Try again."
+
+fn nested(result: Result<Int, BookingError>) -> Text:
+  match result:
+    Ok(_): return "Booked."
+    Err(SeatTaken): return "Seat taken."
+
+fn wrong_type() -> Result<Int, BookingError>:
+  return Err("seat taken")
+
+fn unknown_case() -> Result<Int, BookingError>:
+  return Err(ShowStarted)

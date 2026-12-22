@@ -8,7 +8,7 @@ export interface Token {
   pos: Pos;
 }
 
-const KEYWORDS = new Set(["table", "fn", "let", "return", "true", "false", "if", "else", "match", "Ok", "Err"]);
+const KEYWORDS = new Set(["table", "enum", "fn", "let", "return", "true", "false", "if", "else", "match", "Ok", "Err"]);
 const TOKEN = /(?<ident>[A-Za-z_][A-Za-z0-9_]*)|(?<int>[0-9]+)|(?<text>"(?:[^"\\]|\\.)*")|(?<symbol>->|[()[\]<>:,.!=])/y;
 
 /** Columns are 1-based and count UTF-16 code units. */
