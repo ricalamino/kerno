@@ -49,8 +49,8 @@ test("queries send values as parameters and quote every name", () => {
   const { ts } = build(`table user:
   id: Int
   name: Text
-fn f(name: Text) -> Int ! [db]:
-  db.select(user)
+fn f(name: Text) -> Result<Int, DbError> ! [db]:
+  let _ = db.select(user) else return Err(DbError)
   return db.update(user, name: name, id: 1, set name: "'; DROP TABLE x")
 `);
   assert.ok(ts.includes(`'SELECT "id", "name" FROM "user"', []`));
@@ -64,14 +64,14 @@ fn pure() -> Int:
   return 1
 fn net_only() -> Int ! [net]:
   return pure()
-fn reads() -> List<A> ! [db.read]:
+fn reads() -> Result<List<A>, DbError> ! [db.read]:
   return db.select(A, id: net())
 fn net() -> Int:
   return 2
 `);
   assert.ok(ts.includes("export function pure(): number"));
   assert.ok(ts.includes("export function net_only(): number"));
-  assert.ok(ts.includes("export async function reads($db: $Db): Promise<ReadonlyArray<A>>"));
+  assert.ok(ts.includes("export async function reads($db: $Db): Promise<Result<ReadonlyArray<A>, DbError>>"));
 });
 
 test("only enums that a column stores become PostgreSQL types", () => {

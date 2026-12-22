@@ -84,8 +84,8 @@ None of this is in RFC-0001, and some of it differs from the Phase 1 prototype:
 | Proposal | Question it raises |
 | :--- | :--- |
 | `Seats.id` as a type, for keys and foreign keys | Does it replace `Int` for ids everywhere? |
-| Database calls return `Result<_, DbError>` | The prototype returns plain values. This is explicit, but adds a line per query. |
-| `let x = expr else return ...` | Unwraps one `Result` or `Option` layer. Is it the only way, instead of `?`? |
+| Database calls return `Result<_, DbError>` | Adopted by the prototype. This is explicit, but adds a line per query. |
+| `let x = expr else return ...` | Unwraps one `Result` or `Option` layer. The prototype adopted it for `Result`, without `?`. |
 | `db.find`, `db.insert`, `db.query(from ... select ...)` | Is `db.select` still needed next to `db.query`? |
 | `request` effect, for cookies | A fifth effect. It also tells the compiler to keep a function on the server. |
 | `enum`, `match`, `if`, anonymous record types | Needed by almost any real feature. |

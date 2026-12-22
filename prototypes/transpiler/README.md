@@ -42,13 +42,13 @@ DATABASE_URL=postgresql://user@localhost:5432/postgres npm test
 From [`bookings.krn`](./fixtures/bookings.krn):
 
 ```kerno
-fn take_seat(seat_id: Int) -> Int ! [db.write]:
+fn take_seat(seat_id: Int) -> Result<Int, DbError> ! [db.write]:
   return db.update(Seats, id: seat_id, status: Free, set status: Taken)
 ```
 
 ```ts
-export async function take_seat($db: $Db, seat_id: number): Promise<number> {
-  return (await $db.query('UPDATE "Seats" SET "status" = $3 WHERE "id" = $1 AND "status" = $2', [seat_id, "Free" as SeatStatus, "Taken" as SeatStatus])).rowCount!;
+export async function take_seat($db: $Db, seat_id: number): Promise<Result<number, DbError>> {
+  return await $update($db, 'UPDATE "Seats" SET "status" = $3 WHERE "id" = $1 AND "status" = $2', [seat_id, "Free" as SeatStatus, "Taken" as SeatStatus]);
 }
 ```
 
@@ -67,6 +67,10 @@ export async function take_seat($db: $Db, seat_id: number): Promise<number> {
 other function is a plain synchronous one. The signature in Kerno therefore decides the signature in TypeScript.
 `$db` can be a `pg` `Client` or `Pool`.
 
+**A failed query is an `Err`, never an exception.** The generated code catches the error, returns `DbError`, and
+writes the query and PostgreSQL's message to stderr, because the `Result` does not carry them. That message can
+contain a value, for example from a failed conversion. Where it is written cannot be configured yet.
+
 **The generated file imports nothing.** The few helpers it needs are at the top. The cost is that they repeat in
 every file, and that `Result` types from two files are distinct but compatible.
 
@@ -77,13 +81,11 @@ every file, and that `Result` types from two files are distinct but compatible.
 
 ## Known gaps
 
-- **A database failure rejects the promise.** RFC-0001 wants failures as `Result` values, but `db` operations
-  return plain values in the checker prototype. This has to be settled before the generated code can be trusted.
 - **Tables have no primary key, foreign keys, unique constraints or indexes**, because the syntax has none.
 - **The order of a `List` from `db.select` is not defined**, because there is no `ORDER BY`.
 - **The SQL file creates an empty schema.** It is not a migration, and nothing classifies its risk
   ([issue #3](https://github.com/ricalamino/kerno/issues/3)).
-- **Each query runs on its own.** There are no transactions.
+- **Each query runs on its own.** There are no transactions, so if a later query fails, earlier writes stay.
 - `net`, `fs` and `clock` have no operations, so nothing is generated for them.
 - React, routes, the client/server split, and source maps.
 - Names longer than 63 characters are refused, without a diagnostic that points at them.

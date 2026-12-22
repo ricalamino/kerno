@@ -6,6 +6,7 @@ enum SeatStatus:
 enum BookingError:
   SignInRequired
   ShowClosed
+  Unavailable
 
 table Seats:
   id: Int
@@ -13,17 +14,18 @@ table Seats:
   label: Text
   status: SeatStatus
 
-fn free_seats(show_id: Int) -> List<Seats> ! [db.read]:
+fn free_seats(show_id: Int) -> Result<List<Seats>, DbError> ! [db.read]:
   return db.select(Seats, show_id: show_id, status: Free)
 
 # The filter on status keeps a seat that is already taken from being taken again.
-fn take_seat(seat_id: Int) -> Int ! [db.write]:
+fn take_seat(seat_id: Int) -> Result<Int, DbError> ! [db.write]:
   return db.update(Seats, id: seat_id, status: Free, set status: Taken)
 
 fn book_seat(seat_id: Int, signed_in: Bool, open: Bool) -> Result<Int, BookingError> ! [db.write]:
   if signed_in:
     if open:
-      return Ok(take_seat(seat_id))
+      let changed = take_seat(seat_id) else return Err(Unavailable)
+      return Ok(changed)
     return Err(ShowClosed)
   return Err(SignInRequired)
 
@@ -31,11 +33,12 @@ fn error_message(error: BookingError) -> Text:
   match error:
     SignInRequired: return "Sign in to book a seat."
     ShowClosed: return "This show is \"closed\"."
+    Unavailable: return "Booking is unavailable. Try again."
 
 fn book_message(seat_id: Int, signed_in: Bool, open: Bool) -> Text ! [db.write]:
   match book_seat(seat_id, signed_in, open):
     Ok(_): return "Done."
     Err(error): return error_message(error)
 
-fn rename_seat(seat_id: Int, label: Text) -> Int ! [db.write]:
+fn rename_seat(seat_id: Int, label: Text) -> Result<Int, DbError> ! [db.write]:
   return db.update(Seats, id: seat_id, set label: label)

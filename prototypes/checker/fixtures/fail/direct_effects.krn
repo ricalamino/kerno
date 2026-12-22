@@ -9,8 +9,8 @@ table Holds:
   show_id: Int
   expired: Bool
 
-fn release(show_id: Int) -> Int ! [db.read]:
+fn release(show_id: Int) -> Result<Int, DbError> ! [db.read]:
   return db.update(Holds, show_id: show_id, set expired: true)
 
-fn seats(show_id: Int) -> List<Seats>:
+fn seats(show_id: Int) -> Result<List<Seats>, DbError>:
   return db.select(Seats, show_id: show_id)

@@ -4,14 +4,14 @@ table Users:
   active: Bool
   friends: List<Int>
 
-fn no_set(id: Int) -> Int ! [db.write]:
+fn no_set(id: Int) -> Result<Int, DbError> ! [db.write]:
   return db.update(Users, id: id, active: false)
 
-fn no_filter() -> Int ! [db.write]:
+fn no_filter() -> Result<Int, DbError> ! [db.write]:
   return db.update(Users, set active: false)
 
-fn set_twice(id: Int) -> Int ! [db.write]:
+fn set_twice(id: Int) -> Result<Int, DbError> ! [db.write]:
   return db.update(Users, id: id, set active: false, set active: true)
 
-fn too_large() -> List<Users> ! [db.read]:
+fn too_large() -> Result<List<Users>, DbError> ! [db.read]:
   return db.select(Users, id: 2147483648)

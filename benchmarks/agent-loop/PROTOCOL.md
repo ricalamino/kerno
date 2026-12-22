@@ -149,7 +149,7 @@ Kerno today only runs `db.select` and `db.update` with equality filters. Each ta
 
 | Needed | For tasks |
 | :--- | :--- |
-| Database failures as `Result`, field access, operators, `Option` | all |
+| Field access, operators, `Option` | all |
 | `db.insert`, primary keys | 1, 2, 4, 6 |
 | Unique constraints, with a conflict case | 2, 6 |
 | Text length and trimming | 1 |

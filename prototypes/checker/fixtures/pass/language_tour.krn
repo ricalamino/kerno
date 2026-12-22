@@ -7,9 +7,10 @@ table Users:
 fn default_active() -> Bool:
   return true
 
+# Every query returns a Result. `let ... else return ...` unwraps it, or returns early if it failed.
 # `db` is shorthand for db.read and db.write.
-fn deactivate(email: Text) -> Int ! [db]:
-  let matches = db.select(Users, email: email, active: default_active())
+fn deactivate(email: Text) -> Result<Int, DbError> ! [db]:
+  let _ = db.select(Users, email: email, active: default_active()) else return Err(DbError)
   return db.update(
     Users,
     email: email,
@@ -42,7 +43,7 @@ table Accounts:
   id: Int
   plan: Plan
 
-fn paid_accounts() -> List<Accounts> ! [db.read]:
+fn paid_accounts() -> Result<List<Accounts>, DbError> ! [db.read]:
   return db.select(Accounts, plan: Paid)
 
 fn seat_limit(plan: Plan) -> Int:

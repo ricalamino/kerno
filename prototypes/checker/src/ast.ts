@@ -40,11 +40,15 @@ export interface FnDecl {
 }
 
 export type Stmt =
-  | { kind: "let"; name: Name; value: Expr; pos: Pos }
+  /** With `else`, `value` is a `Result`: the name holds its Ok value, and a failure returns `else`. */
+  | { kind: "let"; name: Name; value: Expr; else?: Expr; pos: Pos }
   | { kind: "return"; value: Expr; pos: Pos }
   | { kind: "expr"; value: Expr; pos: Pos }
   | { kind: "if"; condition: Expr; then: Stmt[]; else?: Stmt[]; pos: Pos }
   | { kind: "match"; subject: Expr; arms: Arm[]; pos: Pos };
+
+/** The built-in error of every `db` operation. It behaves as an enum whose only case has the same name. */
+export const DB_ERROR = "DbError";
 
 export type Variant = "Ok" | "Err";
 

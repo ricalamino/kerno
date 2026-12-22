@@ -18,10 +18,10 @@ function codes(source: string): string[] {
 
 test("each written table gets its own diagnostic", () => {
   const errors = effectErrors(`
-fn both() -> Int ! [db.write]:
-  db.update(A, id: 1, set id: 2)
+fn both() -> Result<Int, DbError> ! [db.write]:
+  let _ = db.update(A, id: 1, set id: 2) else return Err(DbError)
   return db.update(B, id: 1, set id: 2)
-fn view() -> Int:
+fn view() -> Result<Int, DbError>:
   return both()
 `);
   assert.deepEqual(errors.map((e) => e.target), ["A", "B"]);
@@ -29,12 +29,12 @@ fn view() -> Int:
 
 test("the shortest chain to a table wins", () => {
   const errors = effectErrors(`
-fn write() -> Int ! [db.write]:
+fn write() -> Result<Int, DbError> ! [db.write]:
   return db.update(A, id: 1, set id: 2)
-fn wrap() -> Int ! [db.write]:
+fn wrap() -> Result<Int, DbError> ! [db.write]:
   return write()
-fn view() -> Int:
-  wrap()
+fn view() -> Result<Int, DbError>:
+  let _ = wrap() else return Err(DbError)
   return write()
 `);
   assert.deepEqual(errors.map((e) => e.chain), ["view write db.update"]);
@@ -42,11 +42,11 @@ fn view() -> Int:
 
 test("a helper with a wrong signature does not hide the table from callers above it", () => {
   const errors = effectErrors(`
-fn liar() -> Int:
+fn liar() -> Result<Int, DbError>:
   return db.update(A, id: 1, set id: 2)
-fn helper() -> Int ! [db.write]:
+fn helper() -> Result<Int, DbError> ! [db.write]:
   return liar()
-fn view() -> Int:
+fn view() -> Result<Int, DbError>:
   return helper()
 `);
   assert.deepEqual(errors.map((e) => e.chain), ["liar db.update", "view helper liar db.update"]);
@@ -81,12 +81,13 @@ fn view() -> Int:
 test("calls inside arguments and column values count", () => {
   const errors = effectErrors(`
 fn write() -> Int ! [db.write]:
-  return db.update(A, id: 1, set id: 2)
+  let count = db.update(A, id: 1, set id: 2) else return 0
+  return count
 fn id(x: Int) -> Int:
   return x
 fn one() -> Int:
   return id(write())
-fn two() -> List<B> ! [db.read]:
+fn two() -> Result<List<B>, DbError> ! [db.read]:
   return db.select(B, id: write())
 `);
   assert.deepEqual(errors.map((e) => e.chain), ["one write db.update", "two write db.update"]);
@@ -95,32 +96,35 @@ fn two() -> List<B> ! [db.read]:
 test("effects count in conditions, subjects, branches, cases and payloads", () => {
   const errors = effectErrors(`
 fn ready() -> Bool ! [db.write]:
-  db.update(A, id: 1, set id: 2)
+  let _ = db.update(A, id: 1, set id: 2) else return false
   return true
 fn in_condition() -> Int:
   if ready():
     return 1
   return 2
-fn in_else(a: Bool) -> Int:
+fn in_let_else() -> Result<Int, DbError>:
+  let n = Ok(1) else return db.update(A, id: 1, set id: 2)
+  return Ok(n)
+fn in_else(a: Bool) -> Result<Int, DbError>:
   if a:
-    return 1
+    return Ok(1)
   else:
     return db.update(A, id: 1, set id: 2)
-fn in_case(a: Result<Int, Int>) -> Int:
+fn in_case(a: Result<Int, Int>) -> Result<Int, DbError>:
   match a:
-    Ok(_): return 1
+    Ok(_): return Ok(1)
     Err(_): return db.update(B, id: 1, set id: 2)
-fn in_payload() -> Result<Int, Int>:
+fn in_payload() -> Result<Result<Int, DbError>, Int>:
   return Ok(db.update(A, id: 1, set id: 2))
-fn save() -> Result<Int, Int> ! [db.write]:
-  return Ok(db.update(B, id: 1, set id: 2))
+fn save() -> Result<Int, DbError> ! [db.write]:
+  return db.update(B, id: 1, set id: 2)
 fn in_subject() -> Int:
   match save():
     Ok(n): return n
-    Err(n): return n
+    Err(_): return 0
 `);
   assert.deepEqual(errors.map((e) => e.chain), [
-    "in_condition ready db.update", "in_else db.update", "in_case db.update", "in_payload db.update", "in_subject save db.update",
+    "in_condition ready db.update", "in_let_else db.update", "in_else db.update", "in_case db.update", "in_payload db.update", "in_subject save db.update",
   ]);
 });
 
@@ -196,6 +200,9 @@ test("a let-bound Result must be used on every path through its block", () => {
     ["let r = book()\n  if a:\n    return 1\n  return use(r)", "is not used before the return on line 10"],
     ["let r = book()\n  if a:\n    use(r)\n  else:\n    use(r)\n  return 1", null],
     ["let r = book()\n  if a:\n    use(1)\n  return use(r)", null],
+    ["let r = book()\n  let n = book() else return 1\n  return use(r)", "is not used before the return on line 9"],
+    ["let r = book()\n  let n = book() else return use(r)\n  return use(r)", null],
+    ["let r = book()\n  let n = r else return 1\n  return n", null],
     ["if a:\n    let r = book()\n    if b:\n      use(r)\n  return 1", "is not used when the condition on line 10 is false"],
     ["if a:\n    let r = book()\n    match book():\n      Ok(_): use(r)\n      Err(_): use(1)\n  return 1", "is not used in the Err case on line 12"],
   ];
@@ -215,17 +222,17 @@ fn f(a: Bool, b: Bool) -> Int:
 });
 
 test("db covers reads and writes", () => {
-  assert.deepEqual(effectErrors("fn f() -> List<A> ! [db]:\n  db.update(A, id: 1, set id: 2)\n  return db.select(A)\n"), []);
+  assert.deepEqual(effectErrors("fn f() -> Result<List<A>, DbError> ! [db]:\n  let _ = db.update(A, id: 1, set id: 2) else return Err(DbError)\n  return db.select(A)\n"), []);
 });
 
 test("no fix for a write proposes adding db.write", () => {
   const errors = effectErrors(`
-fn direct() -> Int:
+fn direct() -> Result<Int, DbError>:
   return db.update(A, id: 1, set id: 2)
-fn mixed() -> List<A> ! [db]:
-  db.update(A, id: 1, set id: 2)
+fn mixed() -> Result<List<A>, DbError> ! [db]:
+  let _ = db.update(A, id: 1, set id: 2) else return Err(DbError)
   return db.select(A)
-fn view() -> List<A> ! [db.read]:
+fn view() -> Result<List<A>, DbError> ! [db.read]:
   return mixed()
 `);
   assert.deepEqual(errors.map((e) => e.fix), [
@@ -235,7 +242,7 @@ fn view() -> List<A> ! [db.read]:
 });
 
 test("a misspelled effect is reported once, without a missing-effect error", () => {
-  assert.deepEqual(codes(`${TABLES}fn f() -> Int ! [db.wrte]:\n  return db.update(A, id: 1, set id: 2)\n`), ["E_EFFECT_UNKNOWN"]);
+  assert.deepEqual(codes(`${TABLES}fn f() -> Result<Int, DbError> ! [db.wrte]:\n  return db.update(A, id: 1, set id: 2)\n`), ["E_EFFECT_UNKNOWN"]);
 });
 
 test("one mistake produces one type error", () => {
@@ -246,15 +253,31 @@ test("one mistake produces one type error", () => {
     ["fn f() -> Int:\n  let a = g()\n  return a", "E_UNKNOWN_NAME"],
     ["fn f() -> Int:\n  return f", "E_UNKNOWN_NAME"],
     ["fn f(a: List<Int>) -> List<Text>:\n  return a", "E_TYPE_MISMATCH"],
-    ["fn f() -> Int ! [db]:\n  return db.update(Nope, id: 1, set id: 2)", "E_UNKNOWN_NAME"],
-    [`${TABLES}fn f() -> Int ! [db]:\n  return db.remove(A)`, "E_UNKNOWN_NAME"],
-    [`${TABLES}fn f() -> Int ! [db]:\n  return db.update(A, id: 1, id: 2, set id: 3)`, "E_DUPLICATE_NAME"],
+    ["fn f() -> Result<Int, DbError> ! [db]:\n  return db.update(Nope, id: 1, set id: 2)", "E_UNKNOWN_NAME"],
+    [`${TABLES}fn f() -> Result<Int, DbError> ! [db]:\n  return db.remove(A)`, "E_UNKNOWN_NAME"],
+    [`${TABLES}fn f() -> Result<Int, DbError> ! [db]:\n  return db.update(A, id: 1, id: 2, set id: 3)`, "E_DUPLICATE_NAME"],
     ["fn f(a: Result<Int, Int>) -> Int:\n  a\n  return 1", "E_RESULT_UNHANDLED"],
     ["fn f(a: Result<Int, Int>) -> Int:\n  match a:\n    Ok(n): return n\n    Ok(m): return m\n    Err(n): return n", "E_DUPLICATE_NAME"],
     ["fn f() -> Int:\n  match nope:\n    Ok(n): return n\n    Err(n): return n", "E_UNKNOWN_NAME"],
     ["fn f(a: Result<Int, Int>) -> Int:\n  match a:\n    Ok(_): return _\n    Err(n): return n", "E_UNKNOWN_NAME"],
     ["table Int:\n  id: Int", "E_DUPLICATE_NAME"],
+    ["table DbError:\n  id: Int", "E_DUPLICATE_NAME"],
+    ["enum DbError:\n  A", "E_DUPLICATE_NAME"],
+    ["enum E:\n  DbError", "E_DUPLICATE_NAME"],
+    ["table A:\n  e: DbError", "E_TYPE_MISMATCH"],
+    ["fn f(DbError: Int) -> Int:\n  return 1", "E_DUPLICATE_NAME"],
+    ["fn f() -> Int:\n  return Nope", "E_UNKNOWN_NAME"],
+    ["fn f(a: Result<Result<Int, Int>, Int>) -> Int:\n  let r = a else return 1\n  return 2", "E_RESULT_UNHANDLED"],
     ["fn constructor() -> Int:\n  return toString()", "E_UNKNOWN_NAME"],
   ];
   for (const [source, code] of cases) assert.deepEqual(codes(source), [code], source);
+});
+
+test("DbError can be matched, and _ may ignore any number of values", () => {
+  assert.deepEqual(codes(`${TABLES}fn f(e: DbError) -> Result<Int, DbError> ! [db.write]:
+  let _ = db.update(A, id: 1, set id: 2) else return Err(DbError)
+  let _ = db.update(B, id: 1, set id: 2) else return Err(DbError)
+  match e:
+    DbError: return Err(e)
+`), []);
 });

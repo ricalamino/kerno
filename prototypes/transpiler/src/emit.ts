@@ -1,4 +1,4 @@
-import type { Arm, Expr, FnDecl, Program, Stmt, TypeExpr } from "../../checker/src/ast.ts";
+import { DB_ERROR, type Arm, type Expr, type FnDecl, type Program, type Stmt, type TypeExpr } from "../../checker/src/ast.ts";
 
 /**
  * Names that generated TypeScript cannot use as they are. They get a `$` suffix, which no Kerno
@@ -9,7 +9,7 @@ const RESERVED = new Set(
     "any arguments as async await bigint boolean break case catch class const continue debugger default delete do else enum " +
     "eval export extends false finally for function if implements import in instanceof interface let never new null number " +
     "object package private protected public return static string super switch symbol this throw true try type typeof " +
-    "undefined unknown var void while with yield Promise ReadonlyArray exports require"
+    "undefined unknown var void while with yield Promise ReadonlyArray console exports require"
   ).split(" "),
 );
 
@@ -22,12 +22,35 @@ export type Result<T, E> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: E };
 
+/** The database did not run a query. The reason is written to stderr. */
+export type DbError = "DbError";
+
 function $ok<T>(value: T): Result<T, never> {
   return { ok: true, value };
 }
 
 function $err<E>(error: E): Result<never, E> {
   return { ok: false, error };
+}
+
+async function $query($db: $Db, text: string, values: unknown[]) {
+  try {
+    return $ok(await $db.query(text, values));
+  } catch (error) {
+    const { code, message } = error as { code?: string; message?: string };
+    console.error("Query failed:", text, code ?? "", message ?? error);
+    return $err<DbError>("DbError");
+  }
+}
+
+async function $select<T>($db: $Db, text: string, values: unknown[]): Promise<Result<ReadonlyArray<T>, DbError>> {
+  const result = await $query($db, text, values);
+  return result.ok ? $ok(result.value.rows as T[]) : result;
+}
+
+async function $update($db: $Db, text: string, values: unknown[]): Promise<Result<number, DbError>> {
+  const result = await $query($db, text, values);
+  return result.ok ? $ok(result.value.rowCount!) : result;
 }
 `;
 
@@ -81,12 +104,13 @@ class TsEmitter {
   private readonly program: Program;
   private readonly fns: Map<string, FnDecl>;
   private readonly caseOwner: Map<string, string>;
-  private matches = 0;
+  private temps = 0;
 
   constructor(program: Program) {
     this.program = program;
     this.fns = new Map(program.fns.map((decl) => [decl.name.text, decl]));
     this.caseOwner = new Map(program.enums.flatMap((decl) => decl.cases.map((name) => [name.text, decl.name.text])));
+    this.caseOwner.set(DB_ERROR, DB_ERROR);
   }
 
   file(): string {
@@ -116,7 +140,7 @@ class TsEmitter {
   }
 
   private fn(decl: FnDecl): string {
-    this.matches = 0;
+    this.temps = 0;
     const db = this.usesDb(decl);
     const params = decl.params.map((param) => `${this.local(param.name.text)}: ${this.type(param.type)}`);
     if (db) params.unshift("$db: $Db");
@@ -132,7 +156,7 @@ class TsEmitter {
   private stmt(stmt: Stmt, indent: string): string {
     switch (stmt.kind) {
       case "let":
-        return `${indent}const ${this.local(stmt.name.text)} = ${this.expr(stmt.value)};\n`;
+        return this.let(stmt, indent);
       case "return":
         return `${indent}return ${this.expr(stmt.value)};\n`;
       case "expr":
@@ -146,10 +170,18 @@ class TsEmitter {
     }
   }
 
+  private let({ name, value, else: other }: Extract<Stmt, { kind: "let" }>, indent: string): string {
+    const bind = name.text === "_" ? "" : `const ${this.local(name.text)} = `;
+    if (!other) return `${indent}${bind}${this.expr(value)};\n`;
+    const temp = `$let${++this.temps}`;
+    return `${indent}const ${temp} = ${this.expr(value)};\n${indent}if (!${temp}.ok) return ${this.expr(other)};\n` +
+      (bind && `${indent}${bind}${temp}.value;\n`);
+  }
+
   private match(subject: Expr, arms: Arm[], indent: string): string {
     // Always a new constant: it evaluates the subject once, and TypeScript narrows it instead of a
     // variable that an inner match may use again.
-    const temp = `$match${++this.matches}`;
+    const temp = `$match${++this.temps}`;
     const start = `${indent}const ${temp} = ${this.expr(subject)};\n`;
 
     const ok = arms.find((arm) => arm.name === "Ok");
@@ -203,11 +235,10 @@ class TsEmitter {
 
     if (op === "update") {
       const sets = pairs.filter((pair) => pair.set).map((pair) => pair.sql);
-      return `(await $db.query('UPDATE ${name} SET ${sets.join(", ")}${where}', ${values})).rowCount!`;
+      return `await $update($db, 'UPDATE ${name} SET ${sets.join(", ")}${where}', ${values})`;
     }
     const decl = this.program.tables.find((candidate) => candidate.name.text === table.text)!;
     const selected = decl.columns.map((column) => sqlName(column.name.text)).join(", ");
-    const rows = `(await $db.query('SELECT ${selected} FROM ${name}${where}', ${values})).rows`;
-    return `${rows} as ReadonlyArray<${safe(table.text)}>`;
+    return `await $select<${safe(table.text)}>($db, 'SELECT ${selected} FROM ${name}${where}', ${values})`;
   }
 }

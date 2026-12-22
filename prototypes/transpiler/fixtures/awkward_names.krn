@@ -8,9 +8,13 @@ table user:
   order: Text
   Order: Promise
 
-fn delete(class: Int, new: Text) -> Int ! [db]:
-  let await = db.select(user, id: class)
+fn delete(class: Int, new: Text) -> Result<Int, DbError> ! [db]:
+  let await = db.select(user, id: class) else return Err(DbError)
+  let _ = same(await) else return Err(DbError)
   return db.update(user, id: class, set order: new, set Order: Broken)
+
+fn same(rows: List<user>) -> Result<List<user>, Text>:
+  return Ok(rows)
 
 # A variable may have the name of a function, and the call still means the function.
 fn total(total: Int) -> Int:
