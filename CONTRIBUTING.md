@@ -1,5 +1,7 @@
 # Contributing to Kerno
 
+> **Kerno is paused since 2026-12-22.** See [why](./README.md#why-kerno-is-paused). Please open an issue before working on a change.
+
 Thanks for your interest. **Kerno is currently RFC v0.1**—there is no full compiler, runtime, or installable CLI yet. This repo is a design proposal with a small [checker prototype](./prototypes/checker/) and a first [side-by-side example](./examples/seat-booking/); contributions that keep that honesty front and center are the most valuable.
 
 ## Where to start

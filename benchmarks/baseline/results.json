@@ -1,0 +1,23 @@
+[
+  {"run": "availability-01", "counted": true, "solved": true, "minutes": 2.7, "turns": 5, "inputTokens": 10, "cacheReadTokens": 62727, "cacheWriteTokens": 17324, "outputTokens": 4191, "listPriceUsd": 0.235},
+  {"run": "availability-02", "counted": true, "solved": true, "minutes": 1.5, "turns": 6, "inputTokens": 12, "cacheReadTokens": 83619, "cacheWriteTokens": 16044, "outputTokens": 4403, "listPriceUsd": 0.233},
+  {"run": "availability-03", "counted": true, "solved": true, "minutes": 1.5, "turns": 6, "inputTokens": 10, "cacheReadTokens": 63442, "cacheWriteTokens": 16390, "outputTokens": 3844, "listPriceUsd": 0.221},
+  {"run": "availability-04", "counted": true, "solved": true, "minutes": 1.6, "turns": 5, "inputTokens": 10, "cacheReadTokens": 65501, "cacheWriteTokens": 16216, "outputTokens": 4203, "listPriceUsd": 0.227},
+  {"run": "availability-05", "counted": true, "solved": true, "minutes": 2.5, "turns": 6, "inputTokens": 10, "cacheReadTokens": 68465, "cacheWriteTokens": 19444, "outputTokens": 4301, "listPriceUsd": 0.255},
+  {"run": "availability-06", "counted": true, "solved": true, "minutes": 1.8, "turns": 7, "inputTokens": 10, "cacheReadTokens": 65961, "cacheWriteTokens": 18297, "outputTokens": 4401, "listPriceUsd": 0.248},
+  {"run": "availability-trial-1", "counted": false, "solved": true, "minutes": 2.4, "turns": 5, "inputTokens": 10, "cacheReadTokens": 62710, "cacheWriteTokens": 19685, "outputTokens": 4228, "listPriceUsd": 0.255},
+  {"run": "limit-01", "counted": true, "solved": true, "minutes": 2.5, "turns": 4, "inputTokens": 8, "cacheReadTokens": 42401, "cacheWriteTokens": 15980, "outputTokens": 4173, "listPriceUsd": 0.22},
+  {"run": "limit-02", "counted": true, "solved": true, "minutes": 1.9, "turns": 6, "inputTokens": 10, "cacheReadTokens": 63728, "cacheWriteTokens": 18373, "outputTokens": 4777, "listPriceUsd": 0.255},
+  {"run": "limit-03", "counted": true, "solved": true, "minutes": 1.6, "turns": 5, "inputTokens": 10, "cacheReadTokens": 65533, "cacheWriteTokens": 19935, "outputTokens": 5144, "listPriceUsd": 0.276},
+  {"run": "limit-04", "counted": true, "solved": true, "minutes": 1.9, "turns": 6, "inputTokens": 10, "cacheReadTokens": 64360, "cacheWriteTokens": 16014, "outputTokens": 4718, "listPriceUsd": 0.235},
+  {"run": "limit-05", "counted": true, "solved": true, "minutes": 2.3, "turns": 4, "inputTokens": 8, "cacheReadTokens": 40312, "cacheWriteTokens": 15083, "outputTokens": 4027, "listPriceUsd": 0.209},
+  {"run": "limit-06", "counted": true, "solved": true, "minutes": 2, "turns": 4, "inputTokens": 8, "cacheReadTokens": 42502, "cacheWriteTokens": 16742, "outputTokens": 4601, "listPriceUsd": 0.234},
+  {"run": "limit-trial-1", "counted": false, "solved": true, "minutes": 2.3, "turns": 4, "inputTokens": 8, "cacheReadTokens": 39054, "cacheWriteTokens": 17190, "outputTokens": 4958, "listPriceUsd": 0.245},
+  {"run": "move-01", "counted": true, "solved": true, "minutes": 4, "turns": 4, "inputTokens": 8, "cacheReadTokens": 49320, "cacheWriteTokens": 19694, "outputTokens": 7094, "listPriceUsd": 0.309},
+  {"run": "move-02", "counted": true, "solved": true, "minutes": 2.1, "turns": 4, "inputTokens": 8, "cacheReadTokens": 41167, "cacheWriteTokens": 19963, "outputTokens": 8311, "listPriceUsd": 0.334},
+  {"run": "move-03", "counted": true, "solved": true, "minutes": 1.9, "turns": 6, "inputTokens": 10, "cacheReadTokens": 68891, "cacheWriteTokens": 21339, "outputTokens": 8406, "listPriceUsd": 0.353},
+  {"run": "move-04", "counted": true, "solved": true, "minutes": 2.2, "turns": 5, "inputTokens": 10, "cacheReadTokens": 69275, "cacheWriteTokens": 20657, "outputTokens": 8723, "listPriceUsd": 0.354},
+  {"run": "move-05", "counted": true, "solved": true, "minutes": 4.1, "turns": 4, "inputTokens": 8, "cacheReadTokens": 49346, "cacheWriteTokens": 20408, "outputTokens": 7868, "listPriceUsd": 0.331},
+  {"run": "move-06", "counted": true, "solved": true, "minutes": 2.3, "turns": 6, "inputTokens": 10, "cacheReadTokens": 68852, "cacheWriteTokens": 21739, "outputTokens": 9445, "listPriceUsd": 0.377},
+  {"run": "move-trial-1", "counted": false, "solved": true, "minutes": 2.5, "turns": 5, "inputTokens": 8, "cacheReadTokens": 40130, "cacheWriteTokens": 20792, "outputTokens": 7685, "listPriceUsd": 0.328}
+]
