@@ -22,3 +22,13 @@ fn sync(user: Users) -> Result<List<Users>, Text> ! [net, clock]:
 
 fn fetch(user: Users, timeout: Int, path: Text) -> Result<List<Users>, Text> ! [net, clock]:
   return fetch(user, timeout, path)
+
+# match handles both cases of a Result. A case is one statement or a block; _ ignores the payload.
+fn sync_status(user: Users, quiet: Bool) -> Result<Text, Text> ! [net, clock]:
+  match sync(user):
+    Ok(_): return Ok("synced")
+    Err(reason):
+      if quiet:
+        return Ok("skipped")
+      else:
+        return Err(reason)

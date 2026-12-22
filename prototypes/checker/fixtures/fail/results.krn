@@ -1,0 +1,24 @@
+# Failures that would otherwise stay silent.
+fn book(seat_id: Int) -> Result<Text, Int>:
+  return Err(seat_id)
+
+fn discarded(seat_id: Int) -> Int:
+  book(seat_id)
+  return seat_id
+
+fn unhandled(seat_id: Int) -> Text:
+  match book(seat_id):
+    Ok(label): return label
+
+fn wrong_payload(seat_id: Int) -> Text:
+  match book(seat_id):
+    Ok(label): return label
+    Err(code): return code
+
+fn wrong_error() -> Result<Text, Int>:
+  return Err("taken")
+
+fn not_a_result(seat_id: Int) -> Int:
+  match seat_id:
+    Ok(value): return value
+    Err(_): return 0

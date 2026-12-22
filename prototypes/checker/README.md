@@ -58,8 +58,10 @@ for [`hidden_write.krn`](./fixtures/fail/hidden_write.krn), formatted here for r
 ## Supported subset
 
 - **Declarations:** `table` and `fn`, in any order.
-- **Statements:** `let`, `return` (last statement only) and calls.
-- **Expressions:** integer, text and boolean literals, names, calls, `db.select` and `db.update`.
+- **Statements:** `let`, `return`, calls, `if`/`else`, and `match` on a `Result`. Every path must return, and
+  nothing may follow a statement that always returns.
+- **Expressions:** integer, text and boolean literals, names, calls, `Ok(...)`, `Err(...)`, `db.select` and
+  `db.update`.
 - **Types:** `Int`, `Text`, `Bool`, `List<T>`, `Result<T, E>` and table names, which stand for a row.
 - **Effects:** `db.read`, `db.write`, `net`, `fs` and `clock`. `db` is shorthand for both `db.*` effects.
 
@@ -72,6 +74,11 @@ RFC-0001 only shows a function signature. Everything else here is provisional:
 - `db.select(Table, column: value)` returns `List<Table>`. `db.update(Table, column: value)` returns the
   affected row count as `Int`. Whether an `update` argument filters or assigns is **not** settled; the
   checker only validates column names and types.
+- `if`/`else` is a statement whose condition is a `Bool`. There is no `else if`.
+- `match` takes one `Ok(name):` and one `Err(name):` case. The body is an indented block, or one simple
+  statement on the same line. `_` ignores the payload. The syntax comes from the
+  [seat-booking draft](../../examples/seat-booking/kerno/seat_booking.krn).
+- A name defined in a branch exists only there. Shadowing an outer name is an error.
 
 ## Design decisions
 
@@ -88,6 +95,12 @@ Question 4. Signatures stay short (`! [db.write]`), and each effect error carrie
 **`fix` does not widen permissions.** It suggests moving the offending call out of the deepest function
 that also does permitted work. Declaring an effect is suggested only for a function's own `db.read` query.
 
+**A `Result` cannot be dropped as a statement.** RFC-0001 makes `Result` mandatory so that failures stay
+visible, so a bare `book(seat_id)` is an error, and `match` must name both cases. Ignoring a failure is
+still possible, but it has to be written: `Err(_): ...`.
+
+**`_` in a printed type is a side that is still open.** `Err("taken")` alone is `Result<_, Text>`.
+
 ### Differences from the contract in `AGENTS.md`
 
 - `received` lists the effects found (`! [db.read, db.write]`). The `AGENTS.md` example shows
@@ -103,8 +116,10 @@ that also does permitted work. Declaring an effect is suggested only for a funct
 | `E_SYNTAX` | The file does not parse. Only the first syntax error is reported. |
 | `E_UNKNOWN_NAME` | A type, table, column, function, variable or `db` operation does not exist. |
 | `E_DUPLICATE_NAME` | A name is defined twice in the same scope. The body of a duplicate function is not checked. |
-| `E_TYPE_MISMATCH` | An argument, column value or return value has the wrong type, or `return` is missing. |
+| `E_TYPE_MISMATCH` | An argument, column value or return value has the wrong type, a condition is not `Bool`, a `match` subject is not a `Result`, or a path does not return. |
 | `E_ARG_COUNT` | A call or a type has the wrong number of arguments. |
+| `E_MATCH_MISSING` | A `match` does not handle both `Ok` and `Err`. |
+| `E_RESULT_UNHANDLED` | A statement discards a `Result`. |
 | `E_EFFECT_UNKNOWN` | A signature names an effect that does not exist. |
 | `E_EFFECT_MISSING` | A function performs an effect it does not declare. |
 
@@ -112,8 +127,10 @@ that also does permitted work. Declaring an effect is suggested only for a funct
 
 - Running code or generating TypeScript, React, SQL or migrations.
 - UI, routes, and the client/server split.
-- `if`, `match`, operators, field access, and building or unwrapping `Result`. Discarding a `Result` is
-  not reported either.
+- Operators, field access, `enum`, `Option`, `let ... else`, `if` as an expression, and `match` on anything
+  but a `Result`.
+- Unused variables. A `Result` stored with `let` and never used is therefore not reported.
+- `db` operations that can fail. They return plain values, unlike in the seat-booking draft.
 - `db.insert`, `db.delete`, joins, and native `net`, `fs` or `clock` operations.
 - Imports, multiple files and `kerno check --all`.
 - Machine-applicable patches: `fix` is an instruction in prose, not a diff.

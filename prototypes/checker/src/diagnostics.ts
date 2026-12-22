@@ -4,6 +4,8 @@ export type Code =
   | "E_DUPLICATE_NAME"
   | "E_TYPE_MISMATCH"
   | "E_ARG_COUNT"
+  | "E_MATCH_MISSING"
+  | "E_RESULT_UNHANDLED"
   | "E_EFFECT_UNKNOWN"
   | "E_EFFECT_MISSING";
 

@@ -1,0 +1,22 @@
+# Conditions, paths that do not return, and names that do not leave their branch.
+fn condition(count: Int) -> Int:
+  if count:
+    return 1
+  return 0
+
+fn no_else(ready: Bool) -> Int:
+  if ready:
+    return 1
+
+fn open_case(result: Result<Int, Text>) -> Int:
+  match result:
+    Ok(value): return value
+    Err(_):
+      let fallback = 0
+
+fn out_of_scope(ready: Bool) -> Int:
+  if ready:
+    let count = 1
+  else:
+    let count = 2
+  return count

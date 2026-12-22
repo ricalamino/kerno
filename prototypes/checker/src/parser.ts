@@ -1,4 +1,7 @@
-import type { Expr, Field, FnDecl, Name, Program, Stmt, TableDecl, TypeExpr } from "./ast.ts";
+import {
+  openPath, type Arm, type Expr, type Field, type FnDecl, type Name, type Program, type Stmt, type TableDecl, type TypeExpr,
+  type Variant,
+} from "./ast.ts";
 import { SyntaxFailure } from "./diagnostics.ts";
 import { lex, type Token } from "./lexer.ts";
 
@@ -48,17 +51,23 @@ class Parser {
       this.expect("[");
       effects = this.list("]", () => this.effect());
     }
-    const body = this.block(() => this.stmt());
-    const extra = body.findIndex((stmt) => stmt.kind === "return") + 1;
-    const unreachable = extra > 0 ? body[extra] : undefined;
-    if (unreachable) {
-      const pos = unreachable.kind === "let" ? unreachable.name.pos : unreachable.value.pos;
-      throw new SyntaxFailure(
-        pos, "end of function", "statement", `Code after return in ${name.text}() never runs.`,
-        "Remove the statement or move it before return.",
-      );
-    }
-    return { kind: "fn", name, params, returns, effects, body };
+    return { kind: "fn", name, params, returns, effects, body: this.stmts() };
+  }
+
+  /** A block of statements in which nothing follows a statement that always returns. */
+  private stmts(): Stmt[] {
+    let returned = false;
+    return this.block(() => {
+      if (returned) {
+        throw new SyntaxFailure(
+          this.peek().pos, "end of block", "statement", "This code never runs: every path before it returns.",
+          "Remove the statement or move it before the return.",
+        );
+      }
+      const stmt = this.stmt();
+      returned = openPath([stmt], true) === null;
+      return stmt;
+    });
   }
 
   private effect(): Name {
@@ -84,6 +93,45 @@ class Parser {
 
   private stmt(): Stmt {
     const pos = this.peek().pos;
+    if (this.accept("if")) {
+      const condition = this.expr();
+      const then = this.stmts();
+      if (!this.accept("else")) return { kind: "if", condition, then, pos };
+      if (this.peek().text === "if") {
+        this.fail(":", "else if is not supported.", "Write else: and put the if inside its block.");
+      }
+      return { kind: "if", condition, then, else: this.stmts(), pos };
+    }
+    if (this.accept("match")) {
+      const subject = this.expr();
+      return { kind: "match", subject, arms: this.block(() => this.arm()), pos };
+    }
+    return this.simpleStmt();
+  }
+
+  /** The body is an indented block, or one simple statement on the same line. */
+  private arm(): Arm {
+    const pos = this.peek().pos;
+    const variant = this.variant();
+    if (!variant) {
+      this.fail("Ok or Err", "This prototype only matches Result values.", "Write the cases as Ok(name): and Err(name):.");
+    }
+    this.expect("(");
+    const binding = this.name("variable name");
+    this.expect(")");
+    const next = this.tokens[this.index + 1];
+    const inline = this.peek().text === ":" && next?.kind !== "newline";
+    if (inline) this.expect(":");
+    return { variant, binding, body: inline ? [this.simpleStmt()] : this.stmts(), pos };
+  }
+
+  private variant(): Variant | null {
+    if (this.accept("Ok")) return "Ok";
+    return this.accept("Err") ? "Err" : null;
+  }
+
+  private simpleStmt(): Stmt {
+    const pos = this.peek().pos;
     let stmt: Stmt;
     if (this.accept("let")) {
       const name = this.name("variable name");
@@ -106,6 +154,14 @@ class Parser {
       return { kind: "literal", type: token.kind === "int" ? "Int" : "Text", pos };
     }
     if (this.accept("true") || this.accept("false")) return { kind: "literal", type: "Bool", pos };
+
+    const variant = this.variant();
+    if (variant) {
+      this.expect("(");
+      const value = this.expr();
+      this.expect(")");
+      return { kind: "variant", variant, value, pos };
+    }
 
     const name = this.name("expression").text;
     if (name === "db" && this.accept(".")) return this.query(pos);
