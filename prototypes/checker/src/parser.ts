@@ -1,5 +1,5 @@
 import {
-  openPath, type Arm, type EnumDecl, type Expr, type Field, type FnDecl, type Name, type Program, type QueryColumn,
+  DB_ERROR, openPath, type Arm, type EnumDecl, type Expr, type Field, type FnDecl, type Name, type Program, type QueryColumn,
   type Stmt, type TableDecl, type TypeExpr, type Variant,
 } from "./ast.ts";
 import { SyntaxFailure } from "./diagnostics.ts";
@@ -15,7 +15,7 @@ export function parse(source: string): Program {
 function rejectUnreachable(body: Stmt[], enums: EnumDecl[]): void {
   const isExhaustive = (arms: Arm[]): boolean => {
     const names = new Set(arms.map((arm) => arm.name));
-    return [["Ok", "Err"], ...enums.map((decl) => decl.cases.map((name) => name.text))]
+    return [["Ok", "Err"], [DB_ERROR], ...enums.map((decl) => decl.cases.map((name) => name.text))]
       .some((cases) => cases.every((name) => names.has(name)));
   };
   body.forEach((stmt, i) => {
@@ -177,7 +177,8 @@ class Parser {
     if (this.accept("let")) {
       const name = this.name("variable name");
       this.expect("=");
-      stmt = { kind: "let", name, value: this.expr(), pos };
+      const value = this.expr();
+      stmt = { kind: "let", name, value, else: this.accept("else") ? this.elseReturn() : undefined, pos };
     } else if (this.accept("return")) {
       stmt = { kind: "return", value: this.expr(), pos };
     } else {
@@ -185,6 +186,14 @@ class Parser {
     }
     this.endOfLine();
     return stmt;
+  }
+
+  /** The rest of `let name = value else return other`. Only a return fits: the name has no value after a failure. */
+  private elseReturn(): Expr {
+    if (!this.accept("return")) {
+      this.fail("return", "The else of a let must return.", "Write else return and a value on the same line, or use match.");
+    }
+    return this.expr();
   }
 
   private expr(): Expr {

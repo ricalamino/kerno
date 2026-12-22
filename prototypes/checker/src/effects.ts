@@ -89,6 +89,7 @@ function collectFromBody(body: Stmt[], fns: Map<string, FnInfo>, actions: Action
       for (const arm of stmt.arms) collectFromBody(arm.body, fns, actions);
     } else {
       collectActions(stmt.value, fns, actions);
+      if (stmt.kind === "let" && stmt.else) collectActions(stmt.else, fns, actions);
     }
   }
 }

@@ -1,0 +1,32 @@
+# Every query can fail, and the checker says so wherever the failure would get lost.
+table Seats:
+  id: Int
+  label: Text
+
+fn dropped(id: Int) -> Bool ! [db.write]:
+  db.update(Seats, id: id, set label: "A1")
+  return true
+
+fn hidden_in_type(id: Int) -> List<Seats> ! [db.read]:
+  return db.select(Seats, id: id)
+
+fn wrapped_twice(id: Int) -> Result<Int, Text> ! [db.write]:
+  return Ok(db.update(Seats, id: id, set label: "A1"))
+
+fn count(seats: List<Seats>) -> Int:
+  return 1
+
+fn not_unwrapped() -> Int ! [db.read]:
+  return count(db.select(Seats))
+
+fn wrong_else(id: Int) -> Result<List<Seats>, Text> ! [db.read]:
+  let seats = db.select(Seats, id: id) else return Err(DbError)
+  return Ok(seats)
+
+fn cannot_fail(seats: List<Seats>) -> Int:
+  let total = count(seats) else return 0
+  return total
+
+fn no_value_yet(id: Int) -> Result<Int, DbError> ! [db.write]:
+  let changed = db.update(Seats, id: id, set label: "A1") else return Ok(changed)
+  return Ok(changed)

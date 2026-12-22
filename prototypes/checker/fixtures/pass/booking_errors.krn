@@ -2,6 +2,7 @@
 enum BookingError:
   SignInRequired
   SeatTaken
+  Unavailable
 
 table Bookings:
   id: Int
@@ -12,13 +13,15 @@ fn book_seat(seat_id: Int, signed_in: Bool, taken: Bool) -> Result<Int, BookingE
   if signed_in:
     if taken:
       return Err(SeatTaken)
-    return Ok(db.update(Bookings, seat_id: seat_id, set confirmed: true))
+    let changed = db.update(Bookings, seat_id: seat_id, set confirmed: true) else return Err(Unavailable)
+    return Ok(changed)
   return Err(SignInRequired)
 
 fn error_message(error: BookingError) -> Text:
   match error:
     SignInRequired: return "Sign in to book a seat."
     SeatTaken: return "Seat taken. Pick another one."
+    Unavailable: return "Booking is unavailable. Try again."
 
 fn book_message(seat_id: Int, signed_in: Bool, taken: Bool) -> Text ! [db.write]:
   match book_seat(seat_id, signed_in, taken):

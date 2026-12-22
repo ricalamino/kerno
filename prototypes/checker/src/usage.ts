@@ -24,6 +24,9 @@ function walk(body: Stmt[], name: string): Unused {
     const value = stmt.kind === "if" ? stmt.condition : stmt.kind === "match" ? stmt.subject : stmt.value;
     if (mentions(value, name)) return { atEnd: null, atReturn: null };
     if (stmt.kind === "return") return { atEnd: null, atReturn: `before the return on line ${stmt.pos.line}` };
+    if (stmt.kind === "let" && stmt.else && !mentions(stmt.else, name)) {
+      return { atEnd: null, atReturn: `before the return on line ${stmt.pos.line}` };
+    }
     if (stmt.kind !== "if" && stmt.kind !== "match") continue;
 
     const branches = stmt.kind === "if"
@@ -63,6 +66,6 @@ function isUsed(body: Stmt[], name: string): boolean {
     if (stmt.kind === "match") {
       return mentions(stmt.subject, name) || stmt.arms.some((arm) => isUsed(arm.body, name));
     }
-    return mentions(stmt.value, name);
+    return mentions(stmt.value, name) || (stmt.kind === "let" && stmt.else !== undefined && mentions(stmt.else, name));
   });
 }

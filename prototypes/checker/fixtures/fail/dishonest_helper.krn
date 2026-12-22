@@ -9,12 +9,12 @@ table Holds:
   show_id: Int
   expired: Bool
 
-fn expire_stale_holds(show_id: Int) -> Int ! [db.write]:
+fn expire_stale_holds(show_id: Int) -> Result<Int, DbError> ! [db.write]:
   return db.update(Holds, show_id: show_id, set expired: true)
 
-fn available_seats(show_id: Int) -> List<Seats> ! [db.read]:
-  expire_stale_holds(show_id)
+fn available_seats(show_id: Int) -> Result<List<Seats>, DbError> ! [db.read]:
+  let _ = expire_stale_holds(show_id) else return Err(DbError)
   return db.select(Seats, show_id: show_id)
 
-fn seat_map_view(show_id: Int) -> List<Seats> ! [db.read]:
+fn seat_map_view(show_id: Int) -> Result<List<Seats>, DbError> ! [db.read]:
   return available_seats(show_id)

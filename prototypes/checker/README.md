@@ -58,11 +58,11 @@ for [`hidden_write.krn`](./fixtures/fail/hidden_write.krn), formatted here for r
 ## Supported subset
 
 - **Declarations:** `table`, `enum` and `fn`, in any order.
-- **Statements:** `let`, `return`, calls, `if`/`else`, and `match` on a `Result` or an enum. Every path
+- **Statements:** `let`, `let ... else return ...`, `return`, calls, `if`/`else`, and `match` on a `Result` or an enum. Every path
   must return, and nothing may follow a statement that always returns.
 - **Expressions:** integer, text and boolean literals, names, enum cases, calls, `Ok(...)`, `Err(...)`,
   `db.select` and `db.update`.
-- **Types:** `Int`, `Text`, `Bool`, `List<T>`, `Result<T, E>`, enum names, and table names, which stand for a row.
+- **Types:** `Int`, `Text`, `Bool`, `List<T>`, `Result<T, E>`, `DbError`, enum names, and table names, which stand for a row.
 - **Effects:** `db.read`, `db.write`, `net`, `fs` and `clock`. `db` is shorthand for both `db.*` effects.
 
 ### Syntax the RFC does not define
@@ -71,10 +71,13 @@ RFC-0001 only shows a function signature. Everything else here is provisional:
 
 - `table Name:` with one `column: Type` per line, and a `:` before every indented block.
 - `let` for local variables and `#` for comments.
-- `db.select(Table, column: value)` returns `List<Table>`: the rows where every column equals its value.
-- `db.update(Table, column: value, set column: value)` returns the affected row count as `Int`. As in
-  `db.select`, `column: value` chooses rows; `set column: value` assigns. Filters come first.
+- `db.select(Table, column: value)` returns `Result<List<Table>, DbError>`: the rows where every column equals its value.
+- `db.update(Table, column: value, set column: value)` returns the affected row count, as
+  `Result<Int, DbError>`. As in `db.select`, `column: value` chooses rows; `set column: value` assigns. Filters come first.
 - Text literals support the escapes `\"`, `\\`, `\n` and `\t`. `Int` is a 32-bit integer.
+- `DbError` is built in. It has one value, also written `DbError`, and works like an enum with that single case.
+- `let name = value else return other` needs a `Result`. It binds the `Ok` value, or returns `other` if it failed.
+  The syntax comes from the seat-booking draft. `let _ = ...` ignores the value.
 - `if`/`else` is a statement whose condition is a `Bool`. There is no `else if`.
 - `enum Name:` with one case per line. Cases have no payload and are written without a prefix
   (`Err(SeatTaken)`), so a case name can appear in only one enum per file.
@@ -106,6 +109,17 @@ forgets `set` once is an error rather than a wider or narrower update.
 updating a whole table on purpose cannot be written yet.
 
 **A column stores one value:** `Int`, `Text`, `Bool` or an enum. `List`, `Result` and other rows are errors.
+
+**Every `db` operation returns a `Result`.** RFC-0001 wants failures as values, and any query can fail. The cost is
+that a function which queries can no longer return a plain `List`: it returns a `Result` or handles the failure.
+
+**`DbError` does not say what went wrong.** A program can rarely do more than report that the database is
+unavailable, and the details belong in a log. The cost is that nothing can react to a specific failure, such as a
+timeout. Unique conflicts are different, and need their own case once `db.insert` exists.
+
+**`let ... else` only allows `return`**, on the same line. It is the short form for the most common case: stop here
+with another error. It does not give access to the original error; `match` does. There is no `?` operator, so that
+turning one error into another is always visible.
 
 **A `Result` cannot be dropped as a statement.** RFC-0001 makes `Result` mandatory so that failures stay
 visible, so a bare `book(seat_id)` is an error, and `match` must name both cases. Ignoring a failure is
@@ -141,7 +155,7 @@ result. The seat-booking draft does use `_:`, but only to match `Text`, which is
 | `E_SYNTAX` | The file does not parse. Only the first syntax error is reported. |
 | `E_UNKNOWN_NAME` | A type, table, column, function, variable, enum case or `db` operation does not exist. |
 | `E_DUPLICATE_NAME` | A name is defined twice in the same scope, a `match` repeats a case, or a variable has the name of an enum case. The body of a duplicate function is not checked. |
-| `E_TYPE_MISMATCH` | An argument, column value or return value has the wrong type, a condition is not `Bool`, a column has a type that cannot be stored, an `Int` literal is too large, a `match` subject is not a `Result` or an enum, or a path does not return. |
+| `E_TYPE_MISMATCH` | An argument, column value or return value has the wrong type, a condition is not `Bool`, a column has a type that cannot be stored, an `Int` literal is too large, a `let ... else` has a value that cannot fail, a `match` subject is not a `Result` or an enum, or a path does not return. |
 | `E_ARG_COUNT` | A call or a type has the wrong number of arguments, or a `db.update` has no filter or no `set`. |
 | `E_MATCH_MISSING` | A `match` does not handle every case. |
 | `E_RESULT_UNHANDLED` | A statement discards a `Result`, or a `let` stores one that some path never uses. |
@@ -152,12 +166,11 @@ result. The seat-booking draft does use `_:`, but only to match `Text`, which is
 
 - Running code or generating TypeScript and SQL; see the [transpiler prototype](../transpiler/).
 - UI, routes, and the client/server split.
-- Operators, field access, `Option`, `let ... else`, and `if` as an expression.
+- Operators, field access, `Option`, and `if` as an expression.
 - Enum cases with payloads, nested patterns, and `match` on `Text`, `Int` or `Bool`.
 - Unused variables that are not a `Result`. A `Result` that a function receives as a parameter, unpacks in a
   `match` case or stores in a `List` is not tracked either, so passing one to a function that ignores it is
   not reported.
-- `db` operations that can fail. They return plain values, unlike in the seat-booking draft.
 - `db.insert`, `db.delete`, joins, and native `net`, `fs` or `clock` operations.
 - Imports, multiple files and `kerno check --all`.
 - Machine-applicable patches: `fix` is an instruction in prose, not a diff.

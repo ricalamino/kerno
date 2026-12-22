@@ -49,6 +49,9 @@ test("syntax errors point at the offending token", () => {
     ["fn Ok() -> Int:\n  return 1", "1:4", "function name", "Ok"],
     ['fn f() -> Text:\n  return "a', "2:10", 'closing "', "end of line"],
     ["fn f() -> Int:\n  return 1 + 2", "2:12", "token", "+"],
+    ["fn f() -> Int:\n  let a = f() else 1\n  return a", "2:20", "return", "1"],
+    ["fn f() -> Int:\n  let a = f() else:\n    return 1", "2:19", "return", ":"],
+    ["fn f() -> Int:\n  return f() else return 1", "2:14", "end of line", "else"],
     ["fn f() -> Int:\n  return f(1,)", "2:14", "expression", ")"],
     ["fn f() -> Int:\n  return f(", "2:12", "expression", "end of block"],
     ["fn f() -> Int:\n  return db.update(A, id: 1, set id: 2, id: 3)", "2:41", "set", "id"],
@@ -68,5 +71,5 @@ test("literals keep their value, with escapes decoded", () => {
 });
 
 test("set is an ordinary column name unless another name follows it", () => {
-  assert.deepEqual(check("table A:\n  set: Int\nfn f() -> Int ! [db]:\n  db.select(A, set: 1)\n  return db.update(A, set: 1, set set: 2)"), []);
+  assert.deepEqual(check("table A:\n  set: Int\nfn f() -> Result<Int, DbError> ! [db]:\n  let _ = db.select(A, set: 1) else return Err(DbError)\n  return db.update(A, set: 1, set set: 2)"), []);
 });

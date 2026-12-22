@@ -2,14 +2,14 @@ table Seats:
   id: Int
   label: Text
 
-fn rename(id: Int, label: Text) -> Int ! [db.write]:
+fn rename(id: Int, label: Text) -> Result<Int, DbError> ! [db.write]:
   return db.update(Seats, id: label, set color: label)
 
 fn seat(id: Int) -> Seats ! [db.read]:
   return db.select(Seats, id: id)
 
-fn caller() -> Int ! [db.write]:
-  rename("one", "A1")
+fn caller() -> Result<Int, DbError> ! [db.write]:
+  let _ = rename("one", "A1") else return Err(DbError)
   return rename(1)
 
 fn missing() -> Int:

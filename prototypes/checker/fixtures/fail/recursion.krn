@@ -9,12 +9,12 @@ table Holds:
   show_id: Int
   expired: Bool
 
-fn sweep(show_id: Int) -> Int ! [db.write]:
+fn sweep(show_id: Int) -> Result<Int, DbError> ! [db.write]:
   return retry(show_id)
 
-fn retry(show_id: Int) -> Int ! [db.write]:
-  sweep(show_id)
+fn retry(show_id: Int) -> Result<Int, DbError> ! [db.write]:
+  let _ = sweep(show_id) else return Err(DbError)
   return db.update(Holds, show_id: show_id, set expired: true)
 
-fn view(show_id: Int) -> Int:
+fn view(show_id: Int) -> Result<Int, DbError>:
   return sweep(show_id)
