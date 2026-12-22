@@ -23,6 +23,29 @@ jobs:
       - run: npm test
       - run: npm run typecheck
 
+  transpiler:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: prototypes/transpiler
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    env:
+      DATABASE_URL: postgresql://postgres@localhost:5432/postgres # Without it, the tests that run code are skipped
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.18"
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+
   # Only counts files and tokens. The Next.js tests need PostgreSQL and are not run here.
   seat-booking-measure:
     runs-on: ubuntu-latest

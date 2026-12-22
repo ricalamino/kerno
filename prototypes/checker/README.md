@@ -4,8 +4,8 @@ A small, runnable slice of `kerno check --json`: it parses one `.krn` file, chec
 effects, and prints compact JSON diagnostics. It addresses
 [issue #6](https://github.com/ricalamino/kerno/issues/6).
 
-> **This is an experiment, not a Kerno toolchain.** Kerno is still RFC v0.1. This prototype cannot
-> run, compile or transpile anything, and the syntax below may change.
+> **This is an experiment, not a Kerno toolchain.** Kerno is still RFC v0.1. This prototype only checks
+> code; the [transpiler prototype](../transpiler/) runs the same subset. The syntax below may change.
 
 ## Run it
 
@@ -150,7 +150,7 @@ result. The seat-booking draft does use `_:`, but only to match `Text`, which is
 
 ## Not implemented
 
-- Running code or generating TypeScript, React, SQL or migrations.
+- Running code or generating TypeScript and SQL; see the [transpiler prototype](../transpiler/).
 - UI, routes, and the client/server split.
 - Operators, field access, `Option`, `let ... else`, and `if` as an expression.
 - Enum cases with payloads, nested patterns, and `match` on `Text`, `Int` or `Bool`.

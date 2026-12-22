@@ -7,6 +7,7 @@ Instructions for AI coding agents (Claude Code, Codex, Grok Build, etc.) contrib
 - **You cannot build an app with Kerno yet.** There is no full compiler, no runtime, and no published package.
 - Current state: **RFC v0.1** (`RFC-0001.md`), plus:
   - `prototypes/checker/`: a runnable Phase 1 prototype of `kerno check --json` for a small, single-file subset. Its `README.md` lists what is supported and what is not.
+  - `prototypes/transpiler/`: a first slice of Phase 2. It turns the checker's subset into TypeScript and SQL. No UI, routes or migrations.
   - `examples/seat-booking/`: the first of three Phase 0 comparisons. The Next.js side runs; the `.krn` side is a draft that nothing can compile.
 - **Never claim something runs or is implemented** unless you actually executed it and verified the output. Label drafts, pseudocode, and mocks explicitly.
 
@@ -35,7 +36,7 @@ When asked to refine, critique, or expand the specification:
 
 ## 4. Workflow B: Prototyping Phase 1 (Parser, Checker & JSON Diagnostics)
 
-A first prototype already exists in `prototypes/checker/`. **Extend it by default**; start a new prototype only to test a different approach, and say why in its `README.md`. Before opening a PR, run `npm test` and `npm run typecheck` there (CI runs both).
+A first prototype already exists in `prototypes/checker/`. **Extend it by default**; start a new prototype only to test a different approach, and say why in its `README.md`. Before opening a PR, run `npm test` and `npm run typecheck` there (CI runs both). A change to the parser or the checker can also break `prototypes/transpiler/`, so run the same commands there.
 
 When building Phase 1 prototypes:
 
