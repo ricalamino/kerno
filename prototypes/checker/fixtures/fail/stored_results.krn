@@ -1,0 +1,15 @@
+# Issue #17: storing a Result does not handle it.
+fn book(seat_id: Int) -> Result<Int, Text>:
+  return Ok(seat_id)
+
+fn never_used(seat_id: Int) -> Int:
+  let result = book(seat_id)
+  return seat_id
+
+fn early_return(seat_id: Int, quiet: Bool) -> Text:
+  let result = book(seat_id)
+  if quiet:
+    return "Skipped."
+  match result:
+    Ok(_): return "Booked."
+    Err(message): return message

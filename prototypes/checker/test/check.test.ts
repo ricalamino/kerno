@@ -185,6 +185,35 @@ fn f() -> Result<Int, Text>:
 `), []);
 });
 
+test("a let-bound Result must be used on every path through its block", () => {
+  const cases: [body: string, path: string | null][] = [
+    ["let r = book()\n  return 1", "is never used"],
+    ["let _ = book()\n  return 1", "is never used"],
+    ["let r = book()\n  let s = r\n  return 1", "is never used"],
+    ["let r = book()\n  return use(r)", null],
+    ["let r = book()\n  let s = Ok(r)\n  return wrap(s)", null],
+    ["let r = book()\n  if a:\n    return use(r)\n  return 1", "is not used before the return on line 11"],
+    ["let r = book()\n  if a:\n    return 1\n  return use(r)", "is not used before the return on line 10"],
+    ["let r = book()\n  if a:\n    use(r)\n  else:\n    use(r)\n  return 1", null],
+    ["let r = book()\n  if a:\n    use(1)\n  return use(r)", null],
+    ["if a:\n    let r = book()\n    if b:\n      use(r)\n  return 1", "is not used when the condition on line 10 is false"],
+    ["if a:\n    let r = book()\n    match book():\n      Ok(_): use(r)\n      Err(_): use(1)\n  return 1", "is not used in the Err case on line 12"],
+  ];
+  for (const [body, path] of cases) {
+    const found = check(`fn book() -> Result<Int, Text>:
+  return Ok(1)
+fn use(r: Result<Int, Text>) -> Int:
+  return 1
+fn wrap(r: Result<Result<Int, Text>, Text>) -> Int:
+  return 1
+fn f(a: Bool, b: Bool) -> Int:
+  ${body.replaceAll("use(1)", "wrap(Err(\"\"))")}
+`);
+    assert.deepEqual(found.map((d) => d.code), path ? ["E_RESULT_UNHANDLED"] : [], body);
+    if (path) assert.ok(found[0]!.cause.endsWith(`but ${path}.`), found[0]!.cause);
+  }
+});
+
 test("db covers reads and writes", () => {
   assert.deepEqual(effectErrors("fn f() -> List<A> ! [db]:\n  db.update(A)\n  return db.select(A)\n"), []);
 });

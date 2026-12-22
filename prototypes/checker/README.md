@@ -101,6 +101,12 @@ that also does permitted work. Declaring an effect is suggested only for a funct
 visible, so a bare `book(seat_id)` is an error, and `match` must name both cases. Ignoring a failure is
 still possible, but it has to be written: `Err(_): ...`.
 
+**A `Result` stored with `let` must be used on every path** until its block ends. Otherwise
+`let r = book(seat_id)` would silence the error above. Using it means mentioning it: in `match`, `return`,
+a call argument or any other expression. Storing it under another name moves the duty to that name. If only
+some branches use it, the diagnostic names a path that does not. The cost is that an early `return` between
+the `let` and its `match` is an error too, even when dropping the failure there was intended.
+
 **`match` has no wildcard.** With `_:`, a case added to an enum later would be handled silently. Without it,
 the checker lists every `match` that needs the new case. The cost is repetition when many cases share a
 result. The seat-booking draft does use `_:`, but only to match `Text`, which is not supported here.
@@ -128,7 +134,7 @@ result. The seat-booking draft does use `_:`, but only to match `Text`, which is
 | `E_TYPE_MISMATCH` | An argument, column value or return value has the wrong type, a condition is not `Bool`, a `match` subject is not a `Result` or an enum, or a path does not return. |
 | `E_ARG_COUNT` | A call or a type has the wrong number of arguments. |
 | `E_MATCH_MISSING` | A `match` does not handle every case. |
-| `E_RESULT_UNHANDLED` | A statement discards a `Result`. |
+| `E_RESULT_UNHANDLED` | A statement discards a `Result`, or a `let` stores one that some path never uses. |
 | `E_EFFECT_UNKNOWN` | A signature names an effect that does not exist. |
 | `E_EFFECT_MISSING` | A function performs an effect it does not declare. |
 
@@ -138,7 +144,9 @@ result. The seat-booking draft does use `_:`, but only to match `Text`, which is
 - UI, routes, and the client/server split.
 - Operators, field access, `Option`, `let ... else`, and `if` as an expression.
 - Enum cases with payloads, nested patterns, and `match` on `Text`, `Int` or `Bool`.
-- Unused variables. A `Result` stored with `let` and never used is therefore not reported.
+- Unused variables that are not a `Result`. A `Result` that a function receives as a parameter, unpacks in a
+  `match` case or stores in a `List` is not tracked either, so passing one to a function that ignores it is
+  not reported.
 - `db` operations that can fail. They return plain values, unlike in the seat-booking draft.
 - `db.insert`, `db.delete`, joins, and native `net`, `fs` or `clock` operations.
 - Imports, multiple files and `kerno check --all`.
