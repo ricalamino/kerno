@@ -1,21 +1,32 @@
-import type { Expr, FnDecl, Name, Program, TableDecl, TypeExpr } from "./ast.ts";
+import {
+  openPath, type Expr, type FnDecl, type Name, type Program, type Stmt, type TableDecl, type TypeExpr, type Variant,
+} from "./ast.ts";
 import type { Code, Diagnostic, Pos } from "./diagnostics.ts";
 
-/** `null` marks a type that already produced an error, so it is never reported twice. */
+/**
+ * `null` is compatible with every type. It marks a type that already produced an error, so it is
+ * never reported twice, and the side of a Result that `Ok(...)` or `Err(...)` leaves open.
+ */
 type Type = { name: string; args: Type[] } | null;
 
 const BUILTIN_ARITY = new Map([["Int", 0], ["Text", 0], ["Bool", 0], ["List", 1], ["Result", 2]]);
 
 const INT: Type = { name: "Int", args: [] };
+const BOOL: Type = { name: "Bool", args: [] };
 
 function show(type: Type): string {
-  if (!type) return "unknown";
+  if (!type) return "_";
   return type.args.length ? `${type.name}<${type.args.map(show).join(", ")}>` : type.name;
 }
 
 function same(a: Type, b: Type): boolean {
   if (!a || !b) return true;
   return a.name === b.name && a.args.length === b.args.length && a.args.every((arg, i) => same(arg, b.args[i]!));
+}
+
+function describe(expr: Expr): string {
+  if (expr.kind === "call") return `${expr.callee}()`;
+  return expr.kind === "name" ? expr.name : "this value";
 }
 
 function plural(count: number, noun: string): string {
@@ -96,6 +107,11 @@ export function checkTypes(program: Program): Diagnostic[] {
         return null;
       }
 
+      case "variant": {
+        const payload = infer(expr.value, scope);
+        return { name: "Result", args: expr.variant === "Ok" ? [payload, null] : [null, payload] };
+      }
+
       case "call": {
         const args = expr.args.map((arg) => infer(arg, scope));
         const fn = fns.get(expr.callee);
@@ -168,19 +184,36 @@ export function checkTypes(program: Program): Diagnostic[] {
     }
   }
 
-  for (const decl of uniqueFns) {
-    const { params, returns } = fns.get(decl.name.text)!;
-    const fnName = `${decl.name.text}()`;
-    const scope = new Map<string, Type>();
-    const define = (name: Name, type: Type): void => {
-      if (scope.has(name.text)) reportDuplicate(name, fnName);
-      else scope.set(name.text, type);
-    };
-    decl.params.forEach((param, i) => define(param.name, params[i]!));
+  function checkBody(body: Stmt[], outer: Map<string, Type>, fnName: string, returns: Type): void {
+    // A copy, so names from one branch are not visible in another or after it. Shadowing is an error.
+    const scope = new Map(outer);
+    for (const stmt of body) {
+      if (stmt.kind === "if") {
+        const type = infer(stmt.condition, scope);
+        if (!same(BOOL, type)) {
+          report(
+            stmt.condition.pos, "E_TYPE_MISMATCH", "Bool", show(type), "The condition of an if must be Bool.",
+            "Use a Bool expression as the condition.",
+          );
+        }
+        checkBody(stmt.then, scope, fnName, returns);
+        if (stmt.else) checkBody(stmt.else, scope, fnName, returns);
+        continue;
+      }
+      if (stmt.kind === "match") {
+        checkMatch(stmt, scope, fnName, returns);
+        continue;
+      }
 
-    for (const stmt of decl.body) {
       const type = infer(stmt.value, scope);
-      if (stmt.kind === "let") define(stmt.name, type);
+      if (stmt.kind === "let") define(scope, stmt.name, type, fnName);
+      if (stmt.kind === "expr" && type?.name === "Result") {
+        report(
+          stmt.value.pos, "E_RESULT_UNHANDLED", "handled Result", show(type),
+          `${describe(stmt.value)} can fail, but its Result is discarded.`,
+          "Use match to handle Ok and Err, or return the Result.",
+        );
+      }
       if (stmt.kind === "return" && !same(returns, type)) {
         report(
           stmt.value.pos, "E_TYPE_MISMATCH", show(returns), show(type),
@@ -189,10 +222,64 @@ export function checkTypes(program: Program): Diagnostic[] {
         );
       }
     }
-    if (decl.body.at(-1)!.kind !== "return") {
+  }
+
+  function checkMatch(stmt: Extract<Stmt, { kind: "match" }>, scope: Map<string, Type>, fnName: string, returns: Type): void {
+    const type = infer(stmt.subject, scope);
+    const isResult = type?.name === "Result";
+    if (type && !isResult) {
       report(
-        decl.name.pos, "E_TYPE_MISMATCH", show(returns), "no return", `${fnName} ends without returning a value.`,
-        `End ${fnName} with return and a value of type ${show(returns)}.`,
+        stmt.subject.pos, "E_TYPE_MISMATCH", "Result<T, E>", show(type), "This prototype only matches Result values.",
+        `Use the ${show(type)} directly, without match.`,
+      );
+    }
+
+    const seen = new Set<Variant>();
+    for (const arm of stmt.arms) {
+      if (seen.has(arm.variant)) {
+        report(
+          arm.pos, "E_DUPLICATE_NAME", "one case per variant", arm.variant, `This match already has a case for ${arm.variant}.`,
+          `Remove this ${arm.variant} case.`,
+        );
+      }
+      seen.add(arm.variant);
+      const armScope = new Map(scope);
+      const payload = isResult ? type.args[arm.variant === "Ok" ? 0 : 1]! : null;
+      if (arm.binding.text !== "_") define(armScope, arm.binding, payload, fnName);
+      checkBody(arm.body, armScope, fnName, returns);
+    }
+
+    if (type && !isResult) return;
+    for (const variant of ["Ok", "Err"] as const) {
+      if (seen.has(variant)) continue;
+      report(
+        stmt.pos, "E_MATCH_MISSING", "Ok and Err", [...seen].join(", "),
+        `This match does not handle the ${variant} case of ${describe(stmt.subject)}.`,
+        `Add an ${variant}(${variant === "Ok" ? "value" : "error"}): case.`,
+      );
+    }
+  }
+
+  function define(scope: Map<string, Type>, name: Name, type: Type, fnName: string): void {
+    if (scope.has(name.text)) reportDuplicate(name, fnName);
+    else scope.set(name.text, type);
+  }
+
+  for (const decl of uniqueFns) {
+    const { params, returns } = fns.get(decl.name.text)!;
+    const fnName = `${decl.name.text}()`;
+    const scope = new Map<string, Type>();
+    decl.params.forEach((param, i) => define(scope, param.name, params[i]!, fnName));
+    checkBody(decl.body, scope, fnName, returns);
+
+    const open = openPath(decl.body);
+    if (open !== null) {
+      report(
+        decl.name.pos, "E_TYPE_MISMATCH", show(returns), "no return",
+        `${fnName} ends without returning a value${open && ` ${open}`}.`,
+        open
+          ? `Return a value of type ${show(returns)} on that path.`
+          : `End ${fnName} with return and a value of type ${show(returns)}.`,
       );
     }
   }

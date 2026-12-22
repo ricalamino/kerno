@@ -1,4 +1,4 @@
-import type { Expr, FnDecl, Program } from "./ast.ts";
+import type { Expr, FnDecl, Program, Stmt } from "./ast.ts";
 import type { Diagnostic, Pos } from "./diagnostics.ts";
 
 /** Also the canonical order in which effects are displayed. */
@@ -68,13 +68,29 @@ export function checkEffects(program: Program): Diagnostic[] {
   }
 
   for (const [decl, info] of decls) {
-    for (const stmt of decl.body) collectActions(stmt.value, fns, info.actions);
+    collectFromBody(decl.body, fns, info.actions);
   }
   for (const [, info] of decls) {
     // A misspelled effect already has its own error; "missing" would be noise.
     if (!info.hasUnknownEffect) diagnostics.push(...checkFn(info));
   }
   return diagnostics;
+}
+
+/** Every branch counts: a signature covers what a function may do, not what one run does. */
+function collectFromBody(body: Stmt[], fns: Map<string, FnInfo>, actions: Action[]): void {
+  for (const stmt of body) {
+    if (stmt.kind === "if") {
+      collectActions(stmt.condition, fns, actions);
+      collectFromBody(stmt.then, fns, actions);
+      collectFromBody(stmt.else ?? [], fns, actions);
+    } else if (stmt.kind === "match") {
+      collectActions(stmt.subject, fns, actions);
+      for (const arm of stmt.arms) collectFromBody(arm.body, fns, actions);
+    } else {
+      collectActions(stmt.value, fns, actions);
+    }
+  }
 }
 
 function collectActions(expr: Expr, fns: Map<string, FnInfo>, actions: Action[]): void {
@@ -86,6 +102,8 @@ function collectActions(expr: Expr, fns: Map<string, FnInfo>, actions: Action[])
     for (const column of expr.columns) collectActions(column.value, fns, actions);
     const effect = QUERY_EFFECT.get(expr.op);
     if (effect) actions.push({ kind: "query", op: expr.op, table: expr.table.text, effect, pos: expr.pos });
+  } else if (expr.kind === "variant") {
+    collectActions(expr.value, fns, actions);
   }
 }
 
