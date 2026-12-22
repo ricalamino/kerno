@@ -1,12 +1,36 @@
 import {
-  openPath, type Arm, type Expr, type Field, type FnDecl, type Name, type Program, type Stmt, type TableDecl, type TypeExpr,
-  type Variant,
+  openPath, type Arm, type EnumDecl, type Expr, type Field, type FnDecl, type Name, type Program, type Stmt, type TableDecl,
+  type TypeExpr, type Variant,
 } from "./ast.ts";
 import { SyntaxFailure } from "./diagnostics.ts";
 import { lex, type Token } from "./lexer.ts";
 
 export function parse(source: string): Program {
-  return new Parser(lex(source)).program();
+  const program = new Parser(lex(source)).program();
+  for (const fn of program.fns) rejectUnreachable(fn.body, program.enums);
+  return program;
+}
+
+/** Runs after parsing, because whether a `match` covers an enum depends on its declaration. */
+function rejectUnreachable(body: Stmt[], enums: EnumDecl[]): void {
+  const isExhaustive = (arms: Arm[]): boolean => {
+    const names = new Set(arms.map((arm) => arm.name));
+    return [["Ok", "Err"], ...enums.map((decl) => decl.cases.map((name) => name.text))]
+      .some((cases) => cases.every((name) => names.has(name)));
+  };
+  body.forEach((stmt, i) => {
+    if (i > 0 && openPath([body[i - 1]!], isExhaustive) === null) {
+      throw new SyntaxFailure(
+        stmt.pos, "end of block", "statement", "This code never runs: every path before it returns.",
+        "Remove the statement or move it before the return.",
+      );
+    }
+    if (stmt.kind === "if") {
+      rejectUnreachable(stmt.then, enums);
+      rejectUnreachable(stmt.else ?? [], enums);
+    }
+    if (stmt.kind === "match") for (const arm of stmt.arms) rejectUnreachable(arm.body, enums);
+  });
 }
 
 class Parser {
@@ -18,11 +42,12 @@ class Parser {
   }
 
   program(): Program {
-    const program: Program = { tables: [], fns: [] };
+    const program: Program = { tables: [], enums: [], fns: [] };
     while (this.peek().kind !== "eof") {
       if (this.accept("table")) program.tables.push(this.table());
+      else if (this.accept("enum")) program.enums.push(this.enum());
       else if (this.accept("fn")) program.fns.push(this.fn());
-      else this.fail("table or fn", "Only table and fn declarations are allowed at the top level.");
+      else this.fail("table, enum or fn", "Only table, enum and fn declarations are allowed at the top level.");
     }
     return program;
   }
@@ -35,6 +60,17 @@ class Parser {
       return column;
     });
     return { kind: "table", name, columns };
+  }
+
+  private enum(): EnumDecl {
+    const name = this.name("enum name");
+    const cases = this.block(() => {
+      if (this.peek().text === "_") this.fail("case name");
+      const item = this.name("case name");
+      this.endOfLine();
+      return item;
+    });
+    return { kind: "enum", name, cases };
   }
 
   private fn(): FnDecl {
@@ -54,20 +90,8 @@ class Parser {
     return { kind: "fn", name, params, returns, effects, body: this.stmts() };
   }
 
-  /** A block of statements in which nothing follows a statement that always returns. */
   private stmts(): Stmt[] {
-    let returned = false;
-    return this.block(() => {
-      if (returned) {
-        throw new SyntaxFailure(
-          this.peek().pos, "end of block", "statement", "This code never runs: every path before it returns.",
-          "Remove the statement or move it before the return.",
-        );
-      }
-      const stmt = this.stmt();
-      returned = openPath([stmt], true) === null;
-      return stmt;
-    });
+    return this.block(() => this.stmt());
   }
 
   private effect(): Name {
@@ -112,17 +136,21 @@ class Parser {
   /** The body is an indented block, or one simple statement on the same line. */
   private arm(): Arm {
     const pos = this.peek().pos;
-    const variant = this.variant();
-    if (!variant) {
-      this.fail("Ok or Err", "This prototype only matches Result values.", "Write the cases as Ok(name): and Err(name):.");
+    if (this.peek().text === "_") {
+      this.fail("case name", "match has no wildcard: a case added later would be handled silently.", "Write out every case.");
     }
-    this.expect("(");
-    const binding = this.name("variable name");
-    this.expect(")");
+    const variant = this.variant();
+    const name = variant ?? this.name("case name").text;
+    let binding: Name | undefined;
+    if (variant) {
+      this.expect("(");
+      binding = this.name("variable name");
+      this.expect(")");
+    }
     const next = this.tokens[this.index + 1];
     const inline = this.peek().text === ":" && next?.kind !== "newline";
     if (inline) this.expect(":");
-    return { variant, binding, body: inline ? [this.simpleStmt()] : this.stmts(), pos };
+    return { name, binding, body: inline ? [this.simpleStmt()] : this.stmts(), pos };
   }
 
   private variant(): Variant | null {
@@ -136,11 +164,11 @@ class Parser {
     if (this.accept("let")) {
       const name = this.name("variable name");
       this.expect("=");
-      stmt = { kind: "let", name, value: this.expr() };
+      stmt = { kind: "let", name, value: this.expr(), pos };
     } else if (this.accept("return")) {
       stmt = { kind: "return", value: this.expr(), pos };
     } else {
-      stmt = { kind: "expr", value: this.expr() };
+      stmt = { kind: "expr", value: this.expr(), pos };
     }
     this.endOfLine();
     return stmt;

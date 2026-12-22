@@ -94,7 +94,7 @@ The draft is **40% smaller overall, but adding one field was not cheaper to read
   - [ ] Two more examples
 - [ ] **Phase 1 — Toy Parser & Diagnostics (in progress):** Minimal parser + type/effect checker returning compact JSON errors.
   - [x] [Minimal `kerno check --json` prototype](./prototypes/checker/) for a small, single-file subset
-  - [ ] Everything under [Not implemented](./prototypes/checker/README.md#not-implemented) that belongs to the checker, such as operators, `enum`, field access, and more `db` operations
+  - [ ] Everything under [Not implemented](./prototypes/checker/README.md#not-implemented) that belongs to the checker, such as operators, `Option`, field access, and more `db` operations
 - [ ] **Phase 2 — Transpiler MVP:** Emit clean TypeScript + React + PostgreSQL migrations from a single `.krn` file.
 - [ ] **Phase 3 — Agent Loop Benchmark:** Run identical tasks in Claude Code and Codex comparing pass@1, token usage, and turns to green.
 

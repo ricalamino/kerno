@@ -1,0 +1,25 @@
+# Each failure has its own name, and the message function must cover all of them.
+enum BookingError:
+  SignInRequired
+  SeatTaken
+
+table Bookings:
+  id: Int
+  seat_id: Int
+
+fn book_seat(seat_id: Int, signed_in: Bool, taken: Bool) -> Result<Int, BookingError> ! [db.write]:
+  if signed_in:
+    if taken:
+      return Err(SeatTaken)
+    return Ok(db.update(Bookings, seat_id: seat_id))
+  return Err(SignInRequired)
+
+fn error_message(error: BookingError) -> Text:
+  match error:
+    SignInRequired: return "Sign in to book a seat."
+    SeatTaken: return "Seat taken. Pick another one."
+
+fn book_message(seat_id: Int, signed_in: Bool, taken: Bool) -> Text ! [db.write]:
+  match book_seat(seat_id, signed_in, taken):
+    Ok(_): return "The seat is yours."
+    Err(error): return error_message(error)

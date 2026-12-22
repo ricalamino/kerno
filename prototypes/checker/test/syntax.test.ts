@@ -30,7 +30,7 @@ test("nodes keep 1-based positions", () => {
 
 test("syntax errors point at the offending token", () => {
   const cases: [source: string, at: string, expected: string, received: string][] = [
-    ["let a = 1", "1:1", "table or fn", "let"],
+    ["let a = 1", "1:1", "table, enum or fn", "let"],
     ["fn f():\n  return 1", "1:7", "->", ":"],
     ["fn f() -> Int:\nfn g() -> Int:\n  return 1", "2:1", "indented block", "fn"],
     ["fn f() -> Int:\n\treturn 1", "2:1", "spaces", "tab"],
@@ -40,7 +40,11 @@ test("syntax errors point at the offending token", () => {
     ["fn f(a: Bool) -> Int:\n  if a:\n    return 1\n  else:\n    return 2\n  return 3", "6:3", "end of block", "statement"],
     ["fn f(a: Bool) -> Int:\n  if a:\n    return 1\n  else if a:\n    return 2", "4:8", ":", "if"],
     ["fn f(a: Bool) -> Int:\n  if a: return 1", "2:9", "end of line", "return"],
-    ["fn f(a: Int) -> Int:\n  match a:\n    _: return 1", "3:5", "Ok or Err", "_"],
+    ["fn f(a: Int) -> Int:\n  match a:\n    _: return 1", "3:5", "case name", "_"],
+    ["enum E:\n  A, B", "2:4", "end of line", ","],
+    ["enum E:\n  _", "2:3", "case name", "_"],
+    ["enum E:\n  A\nfn f(e: E) -> Int:\n  match e:\n    A(x): return 1", "5:6", ":", "("],
+    ["enum E:\n  A\nfn f(e: E) -> Int:\n  match e:\n    A: return 1\n  let b = 2\n  return b", "6:3", "end of block", "statement"],
     ["fn f(a: Int) -> Int:\n  match a:\n    Ok(b): if b:\n      return 1", "3:12", "expression", "if"],
     ["fn Ok() -> Int:\n  return 1", "1:4", "function name", "Ok"],
     ['fn f() -> Text:\n  return "a', "2:10", 'closing "', "end of line"],

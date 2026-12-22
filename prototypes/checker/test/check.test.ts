@@ -129,6 +129,43 @@ test("code after a match with a missing case is reachable, so only the case is r
   assert.deepEqual(codes(source), ["E_MATCH_MISSING"]);
 });
 
+test("adding a case to an enum breaks every match that does not handle it", () => {
+  const source = (cases: string) => `enum E:\n${cases}fn f(e: E) -> Int:\n  match e:\n    A: return 1\n    B: return 2\n`;
+  assert.deepEqual(codes(source("  A\n  B\n")), []);
+  const [d, ...rest] = check(source("  A\n  B\n  C\n  D\n"));
+  assert.deepEqual(rest, []);
+  assert.equal(d?.code, "E_MATCH_MISSING");
+  assert.equal(d.cause, "This match does not handle the C, D cases of e.");
+});
+
+test("code after a match that misses an enum case is reachable, so only the case is reported", () => {
+  assert.deepEqual(codes("enum E:\n  A\n  B\nfn f(e: E) -> Int:\n  match e:\n    A: return 1\n  return 0"), ["E_MATCH_MISSING"]);
+});
+
+test("a case name in Err(...) is an error, not a variable that matches everything", () => {
+  const [d, ...rest] = check(
+    "enum E:\n  A\n  B\nfn f(r: Result<Int, E>) -> Int:\n  match r:\n    Ok(n): return n\n    Err(A): return 0",
+  );
+  assert.deepEqual(rest, []);
+  assert.equal(d?.cause, "A is a case of E, and nested patterns are not supported.");
+});
+
+test("one mistake with an enum produces one error", () => {
+  const E = "enum E:\n  A\n  B\n";
+  const cases: [source: string, code: string][] = [
+    [`${E}enum F:\n  A`, "E_DUPLICATE_NAME"],
+    [`${E}enum E:\n  C`, "E_DUPLICATE_NAME"],
+    [`${E}table E:\n  id: Int`, "E_DUPLICATE_NAME"],
+    [`${E}fn f() -> Int:\n  let A = 1\n  return 1`, "E_DUPLICATE_NAME"],
+    [`${E}enum F:\n  C\nfn f() -> E:\n  return C`, "E_TYPE_MISMATCH"],
+    [`${E}fn f() -> E:\n  return Nope`, "E_UNKNOWN_NAME"],
+    [`${E}fn f(e: E) -> Int:\n  match e:\n    A: return 1\n    Bb: return 2`, "E_UNKNOWN_NAME"],
+    [`${E}fn f(e: E) -> Int:\n  match e:\n    A: return 1\n    B: return 2\n    A: return 3`, "E_DUPLICATE_NAME"],
+    [`${E}fn f(r: Result<Int, E>) -> Int:\n  match r:\n    Ok(n): return n\n    B: return 2`, "E_UNKNOWN_NAME"],
+  ];
+  for (const [source, code] of cases) assert.deepEqual(codes(source), [code], source);
+});
+
 test("sibling branches may reuse a name, but shadowing an outer one is an error", () => {
   const body = (name: string) => `fn f(a: Result<Int, Int>) -> Int:\n  match a:\n    Ok(${name}): return ${name}\n    Err(${name}): return ${name}`;
   assert.deepEqual(codes(body("n")), []);

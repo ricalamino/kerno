@@ -1,5 +1,5 @@
 import {
-  openPath, type Expr, type FnDecl, type Name, type Program, type Stmt, type TableDecl, type TypeExpr, type Variant,
+  openPath, type Expr, type FnDecl, type Name, type Program, type Stmt, type TableDecl, type TypeExpr,
 } from "./ast.ts";
 import type { Code, Diagnostic, Pos } from "./diagnostics.ts";
 
@@ -36,6 +36,9 @@ function plural(count: number, noun: string): string {
 export function checkTypes(program: Program): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   const tables = new Map<string, { decl: TableDecl; columns: Map<string, Type> }>();
+  const enums = new Map<string, string[]>();
+  /** Cases are written without a prefix, so each one belongs to a single enum. */
+  const caseOwner = new Map<string, string>();
   const fns = new Map<string, { decl: FnDecl; params: Type[]; returns: Type }>();
 
   function report(pos: Pos, code: Code, expected: string, received: string, cause: string, fix: string): void {
@@ -47,11 +50,11 @@ export function checkTypes(program: Program): Diagnostic[] {
   }
 
   function resolve(expr: TypeExpr): Type {
-    const arity = BUILTIN_ARITY.get(expr.name) ?? (tables.has(expr.name) ? 0 : undefined);
+    const arity = BUILTIN_ARITY.get(expr.name) ?? (tables.has(expr.name) || enums.has(expr.name) ? 0 : undefined);
     if (arity === undefined) {
       report(
         expr.pos, "E_UNKNOWN_NAME", "known type", expr.name, `Type ${expr.name} is not defined.`,
-        `Use ${[...BUILTIN_ARITY.keys(), ...tables.keys()].join(", ")}, or declare table ${expr.name}.`,
+        `Use ${[...BUILTIN_ARITY.keys(), ...tables.keys(), ...enums.keys()].join(", ")}, or declare ${expr.name} as a table or enum.`,
       );
       return null;
     }
@@ -74,6 +77,24 @@ export function checkTypes(program: Program): Diagnostic[] {
       tables.set(decl.name.text, { decl, columns: new Map() });
       uniqueTables.push(decl);
     }
+  }
+  for (const decl of program.enums) {
+    const enumName = decl.name.text;
+    if (enums.has(enumName) || tables.has(enumName) || BUILTIN_ARITY.has(enumName)) {
+      reportDuplicate(decl.name, "this file");
+      continue;
+    }
+    const cases: string[] = [];
+    for (const name of decl.cases) {
+      const owner = caseOwner.get(name.text);
+      if (owner) {
+        reportDuplicate(name, `enum ${owner}`);
+        continue;
+      }
+      caseOwner.set(name.text, enumName);
+      cases.push(name.text);
+    }
+    enums.set(enumName, cases);
   }
   for (const decl of uniqueTables) {
     const { columns } = tables.get(decl.name.text)!;
@@ -100,6 +121,15 @@ export function checkTypes(program: Program): Diagnostic[] {
       case "name": {
         const type = scope.get(expr.name);
         if (type !== undefined) return type;
+        const owner = caseOwner.get(expr.name);
+        if (owner) return { name: owner, args: [] };
+        if (caseOwner.size > 0 && /^[A-Z]/.test(expr.name)) {
+          report(
+            expr.pos, "E_UNKNOWN_NAME", "enum case", expr.name, `No enum has a case ${expr.name}.`,
+            `Use an existing case (${[...caseOwner.keys()].join(", ")}), or add ${expr.name} to its enum.`,
+          );
+          return null;
+        }
         report(
           expr.pos, "E_UNKNOWN_NAME", "defined variable", expr.name, `Variable ${expr.name} is not defined.`,
           fns.has(expr.name) ? `Call it: ${expr.name}(...).` : `Define ${expr.name} with let or add it as a parameter.`,
@@ -227,41 +257,67 @@ export function checkTypes(program: Program): Diagnostic[] {
   function checkMatch(stmt: Extract<Stmt, { kind: "match" }>, scope: Map<string, Type>, fnName: string, returns: Type): void {
     const type = infer(stmt.subject, scope);
     const isResult = type?.name === "Result";
-    if (type && !isResult) {
+    const cases = isResult ? ["Ok", "Err"] : type ? enums.get(type.name) : undefined;
+    if (type && !cases) {
       report(
-        stmt.subject.pos, "E_TYPE_MISMATCH", "Result<T, E>", show(type), "This prototype only matches Result values.",
-        `Use the ${show(type)} directly, without match.`,
+        stmt.subject.pos, "E_TYPE_MISMATCH", "Result<T, E> or enum", show(type),
+        "This prototype only matches Result and enum values.", `Use the ${show(type)} directly, without match.`,
       );
     }
 
-    const seen = new Set<Variant>();
+    const seen = new Set(stmt.arms.map((arm) => arm.name));
+    const missing = cases?.filter((name) => !seen.has(name)) ?? [];
+    let hasUnknownCase = false;
+    const checked = new Set<string>();
     for (const arm of stmt.arms) {
-      if (seen.has(arm.variant)) {
+      if (cases && !cases.includes(arm.name)) {
+        hasUnknownCase = true;
         report(
-          arm.pos, "E_DUPLICATE_NAME", "one case per variant", arm.variant, `This match already has a case for ${arm.variant}.`,
-          `Remove this ${arm.variant} case.`,
+          arm.pos, "E_UNKNOWN_NAME", `case of ${show(type)}`, arm.name, `${show(type)} has no case ${arm.name}.`,
+          missing.length ? `Use an unhandled case instead: ${missing.join(", ")}.` : `Remove the ${arm.name} case.`,
+        );
+      } else if (checked.has(arm.name)) {
+        report(
+          arm.pos, "E_DUPLICATE_NAME", "one case per variant", arm.name, `This match already has a case for ${arm.name}.`,
+          `Remove this ${arm.name} case.`,
         );
       }
-      seen.add(arm.variant);
+      checked.add(arm.name);
+
       const armScope = new Map(scope);
-      const payload = isResult ? type.args[arm.variant === "Ok" ? 0 : 1]! : null;
-      if (arm.binding.text !== "_") define(armScope, arm.binding, payload, fnName);
+      const payload = isResult ? type.args[arm.name === "Ok" ? 0 : 1] ?? null : null;
+      if (arm.binding) bind(armScope, arm.name, arm.binding, payload, fnName);
       checkBody(arm.body, armScope, fnName, returns);
     }
 
-    if (type && !isResult) return;
-    for (const variant of ["Ok", "Err"] as const) {
-      if (seen.has(variant)) continue;
-      report(
-        stmt.pos, "E_MATCH_MISSING", "Ok and Err", [...seen].join(", "),
-        `This match does not handle the ${variant} case of ${describe(stmt.subject)}.`,
-        `Add an ${variant}(${variant === "Ok" ? "value" : "error"}): case.`,
-      );
-    }
+    // An unknown case is most likely a misspelled one, so "missing" would report it twice.
+    if (missing.length === 0 || hasUnknownCase) return;
+    const list = missing.join(", ");
+    report(
+      stmt.pos, "E_MATCH_MISSING", isResult ? "Ok and Err" : cases!.join(", "), [...seen].join(", "),
+      `This match does not handle the ${list} case${missing.length > 1 ? "s" : ""} of ${describe(stmt.subject)}.`,
+      isResult
+        ? `Add an ${list}(${list === "Ok" ? "value" : "error"}): case.`
+        : `Add a case for ${list}.`,
+    );
+  }
+
+  function bind(scope: Map<string, Type>, variant: string, name: Name, type: Type, fnName: string): void {
+    if (name.text === "_") return;
+    const owner = caseOwner.get(name.text);
+    if (!owner) return define(scope, name, type, fnName);
+    // Read as a variable, this would silently match every value.
+    report(
+      name.pos, "E_DUPLICATE_NAME", "variable name", name.text,
+      `${name.text} is a case of ${owner}, and nested patterns are not supported.`,
+      `Write ${variant}(${variant === "Ok" ? "value" : "error"}): and match on it inside the case.`,
+    );
   }
 
   function define(scope: Map<string, Type>, name: Name, type: Type, fnName: string): void {
-    if (scope.has(name.text)) reportDuplicate(name, fnName);
+    const owner = caseOwner.get(name.text);
+    if (owner) reportDuplicate(name, `enum ${owner}`);
+    else if (scope.has(name.text)) reportDuplicate(name, fnName);
     else scope.set(name.text, type);
   }
 

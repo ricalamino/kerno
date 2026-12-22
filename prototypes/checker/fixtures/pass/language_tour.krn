@@ -32,3 +32,20 @@ fn sync_status(user: Users, quiet: Bool) -> Result<Text, Text> ! [net, clock]:
         return Ok("skipped")
       else:
         return Err(reason)
+
+# An enum is a closed set of cases, usable as a type anywhere. match must name every case.
+enum Plan:
+  Free
+  Paid
+
+table Accounts:
+  id: Int
+  plan: Plan
+
+fn paid_accounts() -> List<Accounts> ! [db.read]:
+  return db.select(Accounts, plan: Paid)
+
+fn seat_limit(plan: Plan) -> Int:
+  match plan:
+    Free: return 1
+    Paid: return 50
