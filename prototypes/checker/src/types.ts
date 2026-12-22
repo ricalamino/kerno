@@ -2,6 +2,7 @@ import {
   openPath, type Expr, type FnDecl, type Name, type Program, type Stmt, type TableDecl, type TypeExpr,
 } from "./ast.ts";
 import type { Code, Diagnostic, Pos } from "./diagnostics.ts";
+import { unusedPath } from "./usage.ts";
 
 /**
  * `null` is compatible with every type. It marks a type that already produced an error, so it is
@@ -217,7 +218,7 @@ export function checkTypes(program: Program): Diagnostic[] {
   function checkBody(body: Stmt[], outer: Map<string, Type>, fnName: string, returns: Type): void {
     // A copy, so names from one branch are not visible in another or after it. Shadowing is an error.
     const scope = new Map(outer);
-    for (const stmt of body) {
+    for (const [i, stmt] of body.entries()) {
       if (stmt.kind === "if") {
         const type = infer(stmt.condition, scope);
         if (!same(BOOL, type)) {
@@ -236,7 +237,10 @@ export function checkTypes(program: Program): Diagnostic[] {
       }
 
       const type = infer(stmt.value, scope);
-      if (stmt.kind === "let") define(scope, stmt.name, type, fnName);
+      if (stmt.kind === "let") {
+        const defined = define(scope, stmt.name, type, fnName);
+        if (defined && type?.name === "Result") checkUsed(stmt.name, type, stmt.value, body.slice(i + 1));
+      }
       if (stmt.kind === "expr" && type?.name === "Result") {
         report(
           stmt.value.pos, "E_RESULT_UNHANDLED", "handled Result", show(type),
@@ -252,6 +256,18 @@ export function checkTypes(program: Program): Diagnostic[] {
         );
       }
     }
+  }
+
+  /** Otherwise `let r = book()` would be a way to silence the error for a discarded Result. */
+  function checkUsed({ text, pos }: Name, type: Type, value: Expr, rest: Stmt[]): void {
+    const path = unusedPath(rest, text);
+    if (path === null) return;
+    const handle = `Use match on ${text} to handle Ok and Err, or return it`;
+    report(
+      pos, "E_RESULT_UNHANDLED", "handled Result", show(type),
+      `${text} holds the Result of ${describe(value)}, but ${path === "never" ? "is never used" : `is not used ${path}`}.`,
+      path === "never" ? `${handle}.` : `${handle}, on that path too.`,
+    );
   }
 
   function checkMatch(stmt: Extract<Stmt, { kind: "match" }>, scope: Map<string, Type>, fnName: string, returns: Type): void {
@@ -305,7 +321,10 @@ export function checkTypes(program: Program): Diagnostic[] {
   function bind(scope: Map<string, Type>, variant: string, name: Name, type: Type, fnName: string): void {
     if (name.text === "_") return;
     const owner = caseOwner.get(name.text);
-    if (!owner) return define(scope, name, type, fnName);
+    if (!owner) {
+      define(scope, name, type, fnName);
+      return;
+    }
     // Read as a variable, this would silently match every value.
     report(
       name.pos, "E_DUPLICATE_NAME", "variable name", name.text,
@@ -314,11 +333,16 @@ export function checkTypes(program: Program): Diagnostic[] {
     );
   }
 
-  function define(scope: Map<string, Type>, name: Name, type: Type, fnName: string): void {
+  /** Returns whether the name was free. */
+  function define(scope: Map<string, Type>, name: Name, type: Type, fnName: string): boolean {
     const owner = caseOwner.get(name.text);
     if (owner) reportDuplicate(name, `enum ${owner}`);
     else if (scope.has(name.text)) reportDuplicate(name, fnName);
-    else scope.set(name.text, type);
+    else {
+      scope.set(name.text, type);
+      return true;
+    }
+    return false;
   }
 
   for (const decl of uniqueFns) {
