@@ -47,6 +47,21 @@ test("hidden write: the JSON alone names the table and the chain, without escala
   assert.match(d.fix, /keep seat_map_view\(\) as ! \[db\.read\]\.$/);
 });
 
+test("callers of one helper are checked independently, in either declaration order", () => {
+  const [writerFirst, readerFirst] = ["writer", "reader"].map((first) => {
+    const { diagnostics } = JSON.parse(kerno("check", "--json", `fixtures/fail/shared_helper_${first}_first.krn`).stdout);
+    // Only the read-only caller is reported; refresh_seats() declares db.write.
+    assert.equal(diagnostics.length, 1);
+    const { file, line, ...rest } = diagnostics[0];
+    return rest;
+  });
+  assert.deepEqual(writerFirst, readerFirst);
+  assert.equal(writerFirst.code, "E_EFFECT_MISSING");
+  assert.equal(writerFirst.target, "Holds");
+  assert.deepEqual(writerFirst.call_chain, ["seat_map_view", "available_seats", "expire_stale_holds", "db.update"]);
+  assert.match(writerFirst.fix, /^Move the expire_stale_holds\(\) call out of available_seats\(\).*keep seat_map_view\(\) as ! \[db\.read\]\.$/);
+});
+
 test("bad usage and unreadable files exit with 2 and print nothing to stdout", () => {
   for (const args of [[], ["build", "x.krn"], ["check"], ["check", "a.krn", "b.krn"], ["check", "--jsn"], ["check", "none.krn"]]) {
     const { status, stdout, stderr } = kerno(...args);
